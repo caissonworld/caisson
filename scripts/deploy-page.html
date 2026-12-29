@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Deploy CAISSON</title>
+<link rel="icon" href="/mark.svg">
+<style>
+:root{--ink:#17120F;--ink2:#4B433D;--mute:#756B64;--line:#E9E3DD;--soft:#F7F5F2;--orange:#EE7328;--hi:#FF8A42;--lime:#C8F24C;--up:#0B7A4B;--bad:#B3261E;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+html{-webkit-tap-highlight-color:transparent;background:#fff}
+body{margin:0;font:15.5px/1.55 "Segoe UI",system-ui,sans-serif;color:var(--ink)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.top{display:flex;align-items:center;gap:12px;padding:16px clamp(16px,3vw,40px);border-bottom:1px solid var(--line)}
+.top img{width:44px;height:28px}
+.top b{font-size:18px;letter-spacing:-.01em}
+.net{margin-left:auto;font-size:13px;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--ink);color:#fff}
+.net[data-test]{background:var(--lime);color:var(--ink)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:clamp(24px,4vw,64px);max-width:1180px;margin:0 auto;padding:clamp(24px,4vw,48px) clamp(16px,3vw,40px) 96px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.025em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:18px;letter-spacing:-.01em;margin:0 0 12px}
+.lead{color:var(--ink2);max-width:58ch;margin:0 0 28px}
+ol{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 14px;position:relative;padding-bottom:22px}
+.step:not(:last-child)::before{content:"";position:absolute;left:19px;top:42px;bottom:2px;width:2px;background:var(--line)}
+.step[data-s=done]:not(:last-child)::before{background:var(--lime)}
+.dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:600 14px var(--mono);background:var(--soft);color:var(--mute)}
+.step[data-s=now] .dot,.step[data-s=sent] .dot{background:var(--ink);color:#fff}
+.step[data-s=done] .dot{background:var(--lime);color:var(--ink)}
+.step h3{font-size:16.5px;margin:7px 0 2px;letter-spacing:-.005em}
+.step p{margin:0;color:var(--ink2);max-width:60ch}
+.step[data-s=wait] h3,.step[data-s=wait] p{color:var(--mute)}
+.panel{margin-top:12px;padding:18px;border:1px solid var(--line);border-radius:16px}
+.btn{border:0;border-radius:99px;padding:12px 22px;font-weight:650;background:var(--orange);color:#1a0d05;cursor:pointer;transition:transform 150ms var(--ease),background-color 150ms ease}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+.btn.alt{background:var(--soft);color:var(--ink);padding:9px 16px}
+@media (hover:hover){.btn:not(:disabled):hover{background:var(--hi)}.btn.alt:not(:disabled):hover{background:#EFEBE6}}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{display:block;font-weight:600;margin:0 0 14px}
+label small{display:block;font-weight:400;color:var(--mute);font-size:13.5px;margin-bottom:6px}
+input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-family:var(--mono);font-size:14px;background:#fff}
+input:disabled{background:var(--soft)}
+.mono{font-family:var(--mono);font-size:13.5px;word-break:break-all}
+.msg{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:#FDECEC;color:var(--bad)}
+.msg[hidden]{display:none}
+.spin{display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:r .7s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes r{to{transform:rotate(1turn)}}
+aside{align-self:start;position:sticky;top:24px}
+aside section{padding:20px;border-radius:20px;background:var(--soft);margin-bottom:16px}
+aside li{display:grid;grid-template-columns:22px 1fr;gap:10px;margin-bottom:12px;font-size:14.5px}
+aside li svg{margin-top:3px}
+aside li b{display:block}
+aside li span{color:var(--ink2)}
+dl{margin:0;display:grid;gap:10px;font-size:14px}
+dt{color:var(--mute)}dd{margin:0}
+.fin{padding:24px;border-radius:20px;background:var(--lime);margin-bottom:28px}
+.fin h2{font-size:24px;margin-bottom:6px}
+.fin p{margin:0 0 14px;max-width:56ch}
+.fin .btn{background:var(--ink);color:#fff}
+a{color:inherit;text-underline-offset:3px}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;grid-row:1}aside section:last-child{display:none}}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}.spin{animation-duration:2s}}
+</style>
+</head>
+<body>
+<header class="top"><img src="/mark.svg" alt=""><b>Deploy CAISSON</b><span class="net" id="net"></span></header>
+<main>
+  <div>
+    <div id="fin"></div>
+    <h1>Pasang CAISSON di X Layer</h1>
+    <p class="lead">Tekan satu tombol per langkah, lalu setujui di dompet. Halaman ini memeriksa hasilnya langsung di jaringan sebelum lanjut. Kalau halaman tertutup di tengah jalan, buka lagi: langkah yang sudah selesai tidak diulang.</p>
+    <ol id="steps"></ol>
+    <p class="msg" id="msg" role="alert" hidden></p>
+  </div>
+  <aside>
+    <section>
+      <h2>Yang perlu siap</h2>
+      <ol id="ready"></ol>
+    </section>
+    <section>
+      <h2>Yang akan terpasang</h2>
+      <dl>
+        <div><dt>Harga awal koin, dibayar OKB</dt><dd>35 atau 59 OKB (sekitar $3K / $5K)</dd></div>
+        <div><dt>Harga awal koin, dibayar USDC</dt><dd>3.000 atau 5.000 USDC</dd></div>
+        <div><dt>Batas beli pertama kreator</dt><dd>1 / 1,8 OKB atau 85 / 153 USDC</dd></div>
+        <div><dt>Bagian CAISSON dari pajak koin</dt><dd>0% (bisa diubah nanti di halaman admin)</dd></div>
+        <div><dt>Harga Boost</dt><dd>1 jam 0,1 · 6 jam 0,4 · 24 jam 1 OKB</dd></div>
+      </dl>
+    </section>
+  </aside>
+</main>
+<script>
+const TEST = '__TEST__' === 'true';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const short = (a) => a ? a.slice(0, 6) + '…' + a.slice(-4) : '';
+const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const okb = (wei) => Number(BigInt(wei)) / 1e18;
+const num = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 5 });
+const link = (kind, v) => TEST ? `<span class="mono">${esc(short(v))}</span>` : `<a class="mono" target="_blank" rel="noopener" href="https://www.oklink.com/xlayer/${kind}/${esc(v)}">${esc(short(v))}</a>`;
+const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#0B7A4B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.5 3.2 3.2L13 5"/></svg>';
+const RING = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#B9AEA5" stroke-width="2"><circle cx="8" cy="8" r="6"/></svg>';
+const INFO = {
+  launcher: ['Kontrak utama', 'Mesin pembuat koin. Dompet admin dan dompet kas dikunci di sini.'],
+  hook: ['Kontrak trading', 'Mengurus pajak trade, dividend, dan aturan anti-sniper di Uniswap v4.'],
+  init: ['Sambungkan keduanya', 'Kontrak utama mulai memakai kontrak trading.'],
+  okb: ['Buka pasangan OKB', 'Koin boleh diluncurkan dengan OKB.'],
+  usdc: ['Buka pasangan USDC', 'Koin boleh diluncurkan dengan USDC.'],
+  boost: ['Kontrak Boost', 'Tempat orang membayar supaya koinnya tampil di Spotlight.'],
+  keeper: ['Dompet robot', 'Dompet server yang menjalankan beli-dan-bakar untuk koin dividend.'],
+};
+let S = null, acc = null, bal = null, eth = null, busy = '', note = '', draft = null;
+
+/* ---- wallet: the owner's own (Rabby first); on the local test network, an unlocked test account */
+const found = [];
+addEventListener('eip6963:announceProvider', (e) => { if (!found.some((f) => f.info.uuid === e.detail.info.uuid)) found.push(e.detail); });
+dispatchEvent(new Event('eip6963:requestProvider'));
+const testWallet = { request: async ({ method, params = [] }) => {
+  if (method === 'eth_requestAccounts') method = 'eth_accounts';
+  if (method.startsWith('wallet_')) return null;
+  const j = await post('/fork-rpc', { method, params });
+  if (j.error) throw new Error(j.error.message || j.error);
+  return method === 'eth_accounts' ? [j.result[2]] : j.result;
+} };
+const pick = () => TEST ? testWallet : (found.find((f) => /rabby/i.test(f.info.name)) || found[0])?.provider || window.ethereum;
+
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'Gagal.');
+  return j;
+}
+async function connect() {
+  eth = pick();
+  if (!eth) throw new Error('Rabby tidak ditemukan. Buka halaman ini di browser yang sudah terpasang Rabby.');
+  const a = await eth.request({ method: 'eth_requestAccounts' });
+  await toXLayer();
+  acc = a[0];
+  bal = okb(await eth.request({ method: 'eth_getBalance', params: [acc, 'latest'] }));
+  eth.on?.('accountsChanged', async (x) => { acc = x[0] || null; bal = acc ? okb(await eth.request({ method: 'eth_getBalance', params: [acc, 'latest'] })) : null; draw(); });
+}
+async function toXLayer() {
+  if (TEST || (await eth.request({ method: 'eth_chainId' })) === '0xc4') return;
+  try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xc4' }] }); }
+  catch (e) {
+    if (e?.code !== 4902) throw e;
+    await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0xc4', chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: ['https://www.oklink.com/xlayer'] }] });
+  }
+  if ((await eth.request({ method: 'eth_chainId' })) !== '0xc4') throw new Error('Dompet belum di jaringan X Layer.');
+}
+async function run(label, f) {
+  if (busy) return;
+  busy = label; note = ''; draw();
+  try { await f(); }
+  catch (e) { note = e?.code === 4001 || /reject|denied/i.test(e?.message || '') ? 'Dibatalkan di dompet. Tidak ada yang terkirim; langkah ini boleh diulang.' : (e?.message || String(e)).split('\n')[0]; }
+  busy = '';
+  await load();
+}
+const sign = (id) => run('Buka dompet dan setujui…', async () => {
+  await toXLayer();
+  const tx = await post('/tx', { id, from: acc });
+  const hash = await eth.request({ method: 'eth_sendTransaction', params: [tx] });
+  await post('/sent', { id, hash });
+});
+
+async function load() {
+  try { const r = await fetch('/state'); const j = await r.json(); if (!r.ok) throw new Error(j.error); S = j; }
+  catch (e) { note = e instanceof TypeError ? 'Program deploy di komputer ini mati. Jalankan lagi, lalu muat ulang halaman.' : e.message; }
+  draw();
+}
+
+function planPanel() {
+  const d = draft || (draft = { treasury: S.plan.treasury || '', keeper: S.plan.keeper || '' });
+  return `<div class="panel">
+    <label>Dompet admin<small>Dompet yang tersambung sekarang. Pemilik kontrak, dan yang menandatangani semua langkah.</small><input disabled value="${esc(acc)}"></label>
+    <label>Dompet kas<small>Menerima uang Boost, fee trade 0,5%, dan bagian CAISSON. Boleh sama dengan dompet admin.</small><input id="treasury" spellcheck="false" autocomplete="off" placeholder="0x…" value="${esc(d.treasury)}"></label>
+    <label>Dompet robot (boleh kosong)<small>Dibuat di server nanti, lalu dipasang lewat halaman admin.</small><input id="keeper" spellcheck="false" autocomplete="off" placeholder="0x…" value="${esc(d.keeper)}"></label>
+    <div class="row"><button class="btn" id="save" ${busy ? 'disabled' : ''}>Simpan dan lanjut</button><button class="btn alt" id="sameAsAdmin">Pakai dompet admin untuk kas</button></div>
+  </div>`;
+}
+function draw() {
+  if (document.activeElement?.tagName === 'INPUT' && !busy) { ready(); return; } // do not redraw while typing
+  $('#net').textContent = TEST ? 'Latihan, jaringan lokal' : 'X Layer mainnet';
+  $('#net').toggleAttribute('data-test', TEST);
+  if (S) {
+    const planned = !!(S.plan.owner && S.plan.treasury);
+    const editing = acc && !S.plan.locked && (!planned || draft?.open);
+    let h = step(0, planned && !editing ? 'done' : 'now', ['Dompet', planned && !editing
+      ? `Admin ${link('address', S.plan.owner)}, kas ${link('address', S.plan.treasury)}${S.plan.keeper ? `, robot ${link('address', S.plan.keeper)}` : ''}`
+      : 'Sambungkan dompet admin, lalu tentukan dompet kas.'],
+      !acc ? `<div class="panel row"><button class="btn" id="connect" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span>' + esc(busy) : TEST ? 'Sambungkan dompet latihan' : 'Sambungkan Rabby'}</button></div>`
+        : editing ? planPanel() : S.plan.locked ? '' : '<div class="row" style="margin-top:8px"><button class="btn alt" id="edit">Ubah dompet</button></div>');
+    S.steps.forEach((x, i) => {
+      let more = '';
+      const st = editing || !planned ? 'wait' : x.state;
+      if (x.hash) more += `<p>Transaksi ${link('tx', x.hash)}</p>`;
+      if (st === 'sent' && !x.slow) more += '<div class="panel"><span class="spin"></span>Terkirim. Menunggu jaringan…</div>';
+      if ((st === 'now' || (st === 'sent' && x.slow)) && acc) {
+        const wrong = !same(acc, S.plan.owner);
+        more += `<div class="panel">${x.slow ? '<p style="margin-bottom:12px">Belum muncul setelah 2 menit. Cek riwayat Rabby dulu. Ulangi hanya kalau transaksinya gagal atau tidak ada.</p>' : ''}
+          ${wrong ? `<p>Ganti ke dompet admin ${esc(short(S.plan.owner))} di Rabby untuk melanjutkan.</p>` : `<button class="btn" data-sign="${x.id}" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span>' + esc(busy) : x.slow ? 'Kirim ulang' : 'Tanda tangani'}</button>`}</div>`;
+      }
+      h += step(i + 1, st, INFO[x.id], more);
+    });
+    $('#steps').innerHTML = h;
+    $('#fin').innerHTML = S.finished ? `<div class="fin"><h2>Semua kontrak sudah terpasang</h2><p>Hasilnya sudah diperiksa dan disimpan di komputer ini. Kabari Claude: "deploy selesai". Langkah berikutnya memasang web di server.</p>
+      <p class="mono">Launcher ${esc(S.contracts.launcher)}<br>Hook ${esc(S.contracts.hook)}<br>Boost ${esc(S.contracts.boost)}</p><button class="btn" id="copy">Salin alamat</button></div>` : '';
+  }
+  ready();
+  const m = note || S?.error || '';
+  $('#msg').textContent = m; $('#msg').hidden = !m;
+  bind();
+}
+const step = (n, s, [t, d], more = '') => `<li class="step" data-s="${s}"><span class="dot" ${s === 'done' ? 'aria-label="selesai"' : ''}>${s === 'done' ? TICK.replace('#0B7A4B', 'currentColor') : n + 1}</span><div><h3>${t}</h3><p>${d}</p>${more}</div></li>`;
+function ready() {
+  const need = S ? okb(S.preflight.needWei) : null;
+  const rows = [
+    [!!acc, 'Rabby tersambung', acc ? short(acc) : 'Dompet biasa milik sendiri, bukan dari bursa.'],
+    [bal !== null && need !== null && bal >= need, 'OKB untuk biaya jaringan', need === null ? 'Menghitung…' : `Perkiraan paling banyak ${num(need)} OKB.${bal === null ? ` Siapkan ${num(Math.max(0.01, Math.ceil(need * 200) / 100))} OKB supaya longgar.` : ` Saldo ${num(bal)} OKB.`}`],
+    [!!S?.plan.treasury, 'Dompet kas', S?.plan.treasury ? short(S.plan.treasury) : 'Alamat penerima pendapatan CAISSON.'],
+    [!!S?.preflight.ok, 'Jaringan X Layer', S?.preflight.ok ? 'Uniswap v4 dan USDC ditemukan.' : 'Memeriksa…'],
+  ];
+  $('#ready').innerHTML = rows.map(([ok, t, d]) => `<li>${ok ? TICK : RING}<div><b>${t}</b><span>${esc(d)}</span></div></li>`).join('');
+}
+function bind() {
+  const on = (s, f) => { const b = $(s); if (b) b.onclick = f; };
+  on('#connect', () => run('Menunggu dompet…', connect));
+  on('#edit', () => { draft = { treasury: S.plan.treasury || '', keeper: S.plan.keeper || '', open: true }; draw(); });
+  on('#sameAsAdmin', () => { draft.treasury = acc; $('#treasury').value = acc; });
+  for (const k of ['treasury', 'keeper']) { const i = $('#' + k); if (i) i.oninput = () => { draft[k] = i.value.trim(); }; }
+  on('#save', () => run('Menyimpan…', async () => { await post('/plan', { owner: acc, treasury: draft.treasury, keeper: draft.keeper }); draft = null; }));
+  document.querySelectorAll('[data-sign]').forEach((b) => b.onclick = () => sign(b.dataset.sign));
+  on('#copy', async () => { await navigator.clipboard.writeText(`Launcher ${S.contracts.launcher}\nHook ${S.contracts.hook}\nBoost ${S.contracts.boost}`); $('#copy').textContent = 'Tersalin'; });
+}
+ready();
+load();
+setInterval(() => { if (!busy && !S?.finished) load(); }, 3000);
+</script>
+</body>
+</html>

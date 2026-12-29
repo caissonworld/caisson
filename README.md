@@ -89,7 +89,7 @@ The fork uses anvil's public test accounts only. Never point the fork scripts at
 
 ## Security
 
-Please report security issues privately to **info@caissonone.tech**. See [SECURITY.md](SECURITY.md).
+Please report security issues privately with GitHub's **Report a vulnerability** button (Security tab). See [SECURITY.md](SECURITY.md).
 
 ## License
 

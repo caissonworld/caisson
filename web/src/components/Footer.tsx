@@ -55,7 +55,6 @@ export function Footer() {
               <ul>
                 <li><a href={SOCIAL.x} target="_blank" rel="noreferrer" aria-label="CAISSON on X"><Icon id="i-x" />X</a></li>
                 <li><a href={SOCIAL.github} target="_blank" rel="noreferrer" aria-label="CAISSON on GitHub"><Icon id="i-gh" />GitHub</a></li>
-                <li><a href={`mailto:${SOCIAL.email}`}><Icon id="i-mail" />{SOCIAL.email}</a></li>
               </ul>
             </div>
           </div>

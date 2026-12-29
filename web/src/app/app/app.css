@@ -555,6 +555,11 @@ textarea.a-input{height:auto;min-height:92px;padding:12px 14px;resize:vertical;l
 .a-range input[type=range]{appearance:none;width:100%;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--a-ink) var(--v,50%),var(--a-soft2) var(--v,50%));outline-offset:6px}
 .a-range input[type=range]::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px var(--a-ink),0 2px 6px rgba(0,0,0,.18);cursor:grab;transition:transform 140ms var(--ease-out)}
 .a-range input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12);cursor:grabbing}
+.a-range input[data-k=holders]{background:linear-gradient(90deg,var(--a-lime) var(--v),var(--a-soft2) var(--v))}
+/* burn: the same 0-100% scale as holders; what holders already took is hatched and cannot be reached */
+.a-range input[data-k=burn]{background:linear-gradient(90deg,var(--a-orange) var(--v),var(--a-soft2) var(--v) var(--lim),transparent var(--lim)),repeating-linear-gradient(135deg,var(--a-soft2) 0 3px,transparent 3px 6px)}
+.a-range input[disabled]{opacity:.55}
+.a-range-bar{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--a-ink) var(--v),var(--a-soft2) var(--v))}
 .a-range input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px var(--a-ink)}
 .a-drop{position:relative;display:grid;place-items:center;gap:6px;min-height:148px;padding:16px;border-radius:16px;background:var(--a-soft);box-shadow:inset 0 0 0 1.5px transparent;text-align:center;color:var(--a-ink2);cursor:pointer;transition:box-shadow 160ms ease,background-color 160ms ease}
 .a-drop[data-over]{background:#F3FBD9;box-shadow:inset 0 0 0 1.5px var(--a-ink)}

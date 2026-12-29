@@ -9,7 +9,7 @@ import { useT } from "@/lib/app/i18n";
 import type { Stats, Terms } from "@/lib/app/types";
 import { Ic } from "../icons";
 import { toast } from "../toast";
-import { Avatar, Btn, Modal, Progress, QuoteLogo, Spark, Switch, Tip } from "../ui";
+import { Avatar, Btn, Modal, QuoteLogo, Spark, Switch, Tip } from "../ui";
 import { errorText, useWallet, xlayer } from "../wallet";
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -252,15 +252,15 @@ export function Launch() {
               <div style={{ display: "grid", gap: 12 }}>
                 <div className="a-range">
                   <span>{t("Holders")}</span>
-                  <input type="range" min={5} max={100} step={5} value={holderPct} aria-label={t("Holders share")} style={{ "--v": `${((holderPct - 5) / 95) * 100}%` } as CSSProperties} onChange={(e) => { const v = Number(e.target.value); setHolderPct(v); if (v + burnPct > 100) setBurnPct(100 - v); }} />
+                  <input type="range" data-k="holders" min={0} max={100} step={5} value={holderPct} aria-label={t("Holders share")} style={{ "--v": `${holderPct}%` } as CSSProperties} onChange={(e) => { const v = Math.max(5, Number(e.target.value)); setHolderPct(v); if (v + burnPct > 100) setBurnPct(100 - v); }} />
                   <output>{holderPct}%</output>
                 </div>
                 <div className="a-range">
                   <span className="a-row" style={{ gap: 5 }}>{t("Buyback, burn")}<Tip text={t("This part buys the coin back from the pool and burns it. CAISSON's keeper runs it.")} /></span>
-                  <input type="range" min={0} max={100 - holderPct} step={5} value={burnPct} disabled={holderPct === 100} aria-label={t("Buyback and burn share")} style={{ "--v": `${100 - holderPct ? (burnPct / (100 - holderPct)) * 100 : 0}%` } as CSSProperties} onChange={(e) => setBurnPct(Number(e.target.value))} />
+                  <input type="range" data-k="burn" min={0} max={100} step={5} value={burnPct} disabled={holderPct === 100} aria-label={t("Buyback and burn share")} style={{ "--v": `${burnPct}%`, "--lim": `${100 - holderPct}%` } as CSSProperties} onChange={(e) => setBurnPct(Math.min(100 - holderPct, Number(e.target.value)))} />
                   <output>{burnPct}%</output>
                 </div>
-                <div className="a-range"><span>{t("You (creator)")}</span><Progress value={(100 - holderPct - burnPct) / 100} /><output>{100 - holderPct - burnPct}%</output></div>
+                <div className="a-range"><span>{t("You (creator)")}</span><div className="a-range-bar" style={{ "--v": `${100 - holderPct - burnPct}%` } as CSSProperties} /><output>{100 - holderPct - burnPct}%</output></div>
               </div>
             ) : null}
             <div className="a-field">

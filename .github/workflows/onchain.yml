@@ -1,0 +1,31 @@
+# Builds the contracts and compares them with the code at the mainnet addresses. Reads the chain, sends nothing.
+name: On-chain code
+
+on:
+  push:
+    branches: [main]
+    paths: ["contracts/**", "shared/deployments.ts", "scripts/deploy-check.ts", ".github/workflows/onchain.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Same code as on X Layer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the contracts
+        run: forge build --skip test
+        working-directory: contracts
+      - name: Compare with mainnet
+        run: npm run deploy:check

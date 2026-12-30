@@ -1,34 +1,55 @@
 # CAISSON contracts
 
-Solidity 0.8.26, Foundry, `via_ir`, EVM `cancun` (Uniswap v4 uses transient storage).
+Solidity 0.8.26, built with Foundry (`via_ir`, EVM version `cancun` for Uniswap v4's transient storage).
 
-| Contract | Role |
+| File | What it is for |
 | --- | --- |
-| `CaissonLauncher` | Launch in one transaction. The full supply of 1,000,000,000 goes into a Uniswap v4 position that is **locked forever** (there is no function to remove it). Two starting market caps per pair (OKB 35 / 59, USDC 3,000 / 5,000, and about $3,000 / $5,000 for each tokenised stock the owner has allowed). Tax-free creator first buy, capped at 1 / 1.8 OKB. Platform share: starts at 0%, at most 20% of the tax, increases wait 48 hours, decreases are immediate, and each coin keeps the share it launched with. The admin can pause new launches but can never stop trading. |
-| `CaissonHook` | Uniswap v4 hook. Takes the 1–5% tax (fixed at launch) in the asset the coin is priced in (OKB, USDC or a tokenised stock), never in the coin, and splits it between platform, holders, burn and creator. Anti-sniper switch: during the first 2 minutes one transaction may buy at most 1% of supply. Creator, holder and platform claims. Buyback-and-burn is run by the keeper only. |
-| `CaissonToken` | Plain ERC-20: fixed supply, no owner, no mint, no transfer tax. |
-| `CaissonDividendToken` | Same, plus a per-holder dividend ledger. The PoolManager, hook, launcher and burn address are excluded. |
-| `CaissonTokenDeployer` | Holds the creation code of both token types so the launcher stays under the size limit. |
-| `CaissonBoost` | Spotlight slots paid in OKB to the treasury. Three slots and an automatic queue. |
-| `lens/TradeProbe` | View-only helper the app uses to simulate a buy and sell before a trade. |
+| [`CaissonLauncher.sol`](src/CaissonLauncher.sol) | Creates a coin, opens its pool, adds the full supply and makes the tax-free first buy, all in `launch`. Owns the liquidity positions and has no function to withdraw them. Keeps the launch terms |
+| [`CaissonHook.sol`](src/CaissonHook.sol) | The Uniswap v4 hook: collects the tax in the asset the coin is priced in, splits it, applies the anti-sniper limit, pays claims and runs buyback-and-burn |
+| [`CaissonToken.sol`](src/CaissonToken.sol) | Standard coin. A plain ERC-20 with a fixed supply and no owner |
+| [`CaissonDividendToken.sol`](src/CaissonDividendToken.sol) | Dividend coin. The same, with a ledger of what every holder has earned |
+| [`CaissonTokenDeployer.sol`](src/CaissonTokenDeployer.sol) | Carries the bytecode of both coins, so the launcher fits the size limit |
+| [`CaissonBoost.sol`](src/CaissonBoost.sol) | Sells Spotlight time: three places and a queue |
+| [`libraries/CaissonTax.sol`](src/libraries/CaissonTax.sol) | Tax and split arithmetic |
+| [`lens/TradeProbe.sol`](src/lens/TradeProbe.sol) | Read-only helper that simulates a buy and a sell for the app |
 
-Design notes:
+Addresses: [`deployments/196.json`](deployments/196.json).
 
-- **Buyback-and-burn is keeper-only.** If anyone could trigger it, a trader could buy just before and sell just after
-  in the same transaction and take the burn reserve.
-- **The anti-sniper limit counts per transaction**, including several swaps inside one transaction (tracked in
-  transient storage).
-- Other pools for the same coin (for example a Uniswap v2 pair) can be created by anyone and are not taxed. This is
-  true for every launchpad whose tax lives in a hook.
+## Who can change what
 
-## Test
+| | Launcher owner | Coin creator | Nobody |
+| --- | :---: | :---: | :---: |
+| Open or close a pair, set opening amounts for new launches | ✓ | | |
+| Pause new launches | ✓ | | |
+| CAISSON's share for new launches: at most 20% of the tax, increases after 48 hours | ✓ | | |
+| Boost prices, treasury and keeper address | ✓ | | |
+| Claim the creator's tax, or hand the creator role to another address | | ✓ | |
+| A launched coin's tax, split, supply or anti-sniper rule | | | ✓ |
+| Withdraw the liquidity | | | ✓ |
+| Stop trading | | | ✓ |
+
+## Design choices
+
+- **Tax as claims.** The hook books the tax as ERC-6909 balances inside the PoolManager. Nothing is transferred during a
+  swap, so the tax can never be the reason a trade fails.
+- **Limits per transaction.** The anti-sniper switch adds up all swaps in a transaction with transient storage. It does
+  not stop someone who sends several transactions.
+- **Keeper-only buybacks.** An open buyback could be sandwiched for the whole reserve in one transaction.
+- **Dividends from 1,000 coins.** Smaller balances do not earn, which keeps the ledger meaningful and cheap.
+- **Only hook pools are taxed.** A pool opened elsewhere for the same coin trades without the tax. That holds for any
+  launchpad that keeps its tax in a hook.
+
+## Build and test
 
 ```bash
-forge test                                                      # unit, fuzz and invariant tests
-XLAYER_RPC=https://rpc.xlayer.tech forge test --match-path "test/fork/*"   # against a fork of X Layer mainnet
+forge build
+forge test --no-match-path "test/fork/*"
+XLAYER_RPC=https://rpc.xlayer.tech forge test --match-path "test/fork/*"    # on a fork of mainnet
 ```
+
+`npm run deploy:check` in the root folder compares this build with mainnet.
 
 ## Deploy
 
-`script/DeployCaisson.s.sol`. On chain 196 `CAISSON_OWNER` and `CAISSON_TREASURY` must be set. The mainnet result is
-in `deployments/196.json`.
+[`script/DeployCaisson.s.sol`](script/DeployCaisson.s.sol) deploys everything. On chain 196 it stops unless `CAISSON_OWNER`
+and `CAISSON_TREASURY` are set.

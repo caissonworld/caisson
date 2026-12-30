@@ -1,103 +1,205 @@
 <p align="center">
-  <img src="web/public/assets/logos/caisson-mark.svg" alt="CAISSON" width="132" />
+  <a href="https://caisson.world"><img src="docs/images/banner.jpg" alt="CAISSON. Launch a coin on X Layer. Every trade pays you." width="100%" /></a>
 </p>
-
-<h1 align="center">CAISSON</h1>
 
 <p align="center">
-  Launch a coin on X Layer in one confirmation. Every trade pays the creator.
-  <br />
-  <a href="https://caisson.world"><b>caisson.world</b></a> · <a href="https://caisson.world/app">Open the app</a> · <a href="https://x.com/caissonone">X</a>
+  <a href="https://caisson.world"><b>caisson.world</b></a> ·
+  <a href="https://caisson.world/app">App</a> ·
+  <a href="https://caisson.world/app/docs">Docs</a> ·
+  <a href="https://caisson.world/app/terms">Live terms</a> ·
+  <a href="https://x.com/caissonone">X</a>
 </p>
 
----
+<p align="center">
+  <a href="https://github.com/caissonworld/caisson/actions/workflows/ci.yml"><img src="https://github.com/caissonworld/caisson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/caissonworld/caisson/actions/workflows/onchain.yml"><img src="https://github.com/caissonworld/caisson/actions/workflows/onchain.yml/badge.svg" alt="On-chain code" /></a>
+  <a href="https://www.oklink.com/xlayer/address/0x722962a27dE3292f89255bAdCd77D7B12EDce882"><img src="https://img.shields.io/badge/X%20Layer-mainnet-17120F" alt="X Layer mainnet" /></a>
+  <a href="contracts/foundry.toml"><img src="https://img.shields.io/badge/Solidity-0.8.26-4B5158" alt="Solidity 0.8.26" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-EE7328" alt="MIT license" /></a>
+</p>
 
-CAISSON is a coin launchpad and trading app on [X Layer](https://www.okx.com/xlayer) (chain 196, gas in OKB).
-Every coin goes straight onto a Uniswap v4 pool with its liquidity locked forever. A small trade tax, set by the
-creator and fixed at launch, is collected by a Uniswap v4 hook in the asset the coin is priced in and split between the creator, the
-holders (dividend coins), buyback-and-burn and the platform.
+CAISSON is where a coin on [X Layer](https://www.okx.com/xlayer) gets launched, traded and checked. A launch is a single
+transaction: the coin is created, its Uniswap v4 pool opens, and the full supply goes into liquidity that no one can take
+out. From then on every buy and sell pays a small tax to the creator, in the asset the coin is priced in.
 
-## What is in the app
+The code behind [caisson.world](https://caisson.world) lives here: contracts, indexer, server, keeper and web app.
 
-| Page | What it does |
+**Contents:** [Launching](#launching) · [Pairs](#pairs) · [Where the tax goes](#where-the-tax-goes) · [The app](#the-app) ·
+[Contracts](#contracts-x-layer-mainnet) · [Code map](#code-map) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Security](#security)
+
+## Launching
+
+<p align="center">
+  <img src="docs/images/launch.jpg" alt="The launch form with a live preview of the coin and its terms" width="100%" />
+</p>
+
+The creator picks a few settings once. After that they belong to the contract and stay as they are.
+
+| Setting | Choices |
 | --- | --- |
-| **Launch** | One transaction: deploys the coin, opens the Uniswap v4 pool, locks the liquidity, optional creator first buy |
-| **Board** | Trending, new, top and dividend coins, live trades, the Spotlight row |
-| **Trade** | Every Uniswap token on X Layer (v2, v3 and v4 pools) with a 24-hour price line, charts and a swap panel |
-| **Scan** | Reads a token's contract and pool on chain before you buy |
-| **Creators** | Creator Hub: claim tax, see your coins and holders |
-| **Boost** | Paid Spotlight slots (three at a time, queued automatically) |
-| **Terms** | The live launch terms, read from the contracts |
+| Priced in | OKB, USDC or one of 12 tokenised stocks |
+| Opening market cap | About $3,000 or $5,000 (35 or 59 OKB) |
+| Trade tax | 1, 2, 3, 4 or 5% of every buy and sell |
+| Type | **Standard**: the tax goes to the creator. **Dividend**: the creator shares it with holders, with buyback-and-burn, or both |
+| Anti-sniper | On or off. When on, one transaction can buy at most 1% of the supply during the first 2 minutes |
+| First buy | Optional and free of tax, up to 1 OKB on the lower opening or 1.8 OKB on the higher one (about $85 or $153 in the other pairs) |
 
-## Launch terms
+What nobody chooses, because the contracts have it built in:
 
-- Pair in **OKB**, **USDC** or a **tokenised stock**, starting market cap $3K or $5K.
-- Stock pairs: NVIDIA, SpaceX, Tesla, Apple, Microsoft, Meta, GameStop, S&P 500, Nasdaq 100, Tencent, Xiaomi and Pop
-  Mart (wrapped xStocks). Buyers can still pay with OKB: one transaction swaps it into the stock token and buys the coin.
-  Stock tokens are issued by a third party, not by CAISSON; the issuer decides who may hold them and can pause or freeze
-  them. [`shared/quotes.ts`](shared/quotes.ts) has the token and pool addresses; the launcher contract decides which
-  pairs are open.
-- Trade tax **1–5%**, chosen by the creator and fixed forever at launch. Paid in the asset the
-  coin is priced in, never in the coin.
-- **Dividend coins** share part of the tax with holders.
-- **Anti-sniper switch** (creator's choice): for the first 2 minutes one transaction can buy at most 1% of supply.
-- Creator first buy, tax-free: up to 1 OKB ($3K start) or 1.8 OKB ($5K start), or about $85 / $153 in USDC or
-  a stock token.
-- Platform share starts at **0%**. It can never exceed 20% of the tax, increases take effect 48 hours after they are
-  sent on chain, and a coin keeps the share it launched with.
+- The supply is 1,000,000,000. There is no mint function.
+- The liquidity position has no withdraw function, for the creator or for CAISSON.
+- Launching has no fee. The wallet pays network gas, a fraction of a cent.
+- New launches can be paused. Trading of a launched coin cannot.
+
+## Pairs
+
+<p align="center">
+  <img src="docs/images/pairs.jpg" alt="The 12 tokenised stocks a coin can be priced in" width="100%" />
+</p>
+
+A coin priced in a stock pays its tax in that stock. Buyers do not need to own any: they can pay with OKB, and one
+transaction swaps it to a stablecoin, to the stock and into the coin.
+
+<details>
+<summary><b>Stock tokens and addresses</b></summary>
+
+<br />
+
+| Stock | Token | Address |
+| --- | --- | --- |
+| NVIDIA | `wNVDAx` | [`0xa8ddb5cd96b5222afe198316e9a57caa642850d5`](https://www.oklink.com/xlayer/address/0xa8ddb5cd96b5222afe198316e9a57caa642850d5) |
+| SpaceX | `wSPCXx` | [`0x8e2eed8b8b5e13ea7bf38e50d7821d2c57309072`](https://www.oklink.com/xlayer/address/0x8e2eed8b8b5e13ea7bf38e50d7821d2c57309072) |
+| Tesla | `wTSLAx` | [`0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171`](https://www.oklink.com/xlayer/address/0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171) |
+| Apple | `wAAPLx` | [`0x943bf64d566c32a2bcd41ac92fb63c111cc9de8f`](https://www.oklink.com/xlayer/address/0x943bf64d566c32a2bcd41ac92fb63c111cc9de8f) |
+| Microsoft | `wMSFTx` | [`0x166fbe68274b6a47e025f4ba17388c539f1fa1d0`](https://www.oklink.com/xlayer/address/0x166fbe68274b6a47e025f4ba17388c539f1fa1d0) |
+| Meta | `wMETAx` | [`0xe840946ffebcd66b7c4e95095effafadfa0d0e56`](https://www.oklink.com/xlayer/address/0xe840946ffebcd66b7c4e95095effafadfa0d0e56) |
+| GameStop | `wGMEx` | [`0x459d3ae62b86cc6125e06260dddfd3afed24a877`](https://www.oklink.com/xlayer/address/0x459d3ae62b86cc6125e06260dddfd3afed24a877) |
+| S&P 500 | `wSPYx` | [`0xe7e553cd128f0011777323a0b44a7b96ea1cb540`](https://www.oklink.com/xlayer/address/0xe7e553cd128f0011777323a0b44a7b96ea1cb540) |
+| Nasdaq 100 | `wQQQx` | [`0x4c1ae29c159838fc1b224636e28e086eb69101f7`](https://www.oklink.com/xlayer/address/0x4c1ae29c159838fc1b224636e28e086eb69101f7) |
+| Tencent | `wTCENTx` | [`0x41333df9e7639188bbfca5522dc4844398af9f9e`](https://www.oklink.com/xlayer/address/0x41333df9e7639188bbfca5522dc4844398af9f9e) |
+| Xiaomi | `wXIAOx` | [`0x076cf393e701839fc7a5832d2c68aafa235682ae`](https://www.oklink.com/xlayer/address/0x076cf393e701839fc7a5832d2c68aafa235682ae) |
+| Pop Mart | `wPOPMTx` | [`0x4ebf5fd25b02022afad96e2fa25da54a246fded0`](https://www.oklink.com/xlayer/address/0x4ebf5fd25b02022afad96e2fa25da54a246fded0) |
+
+</details>
+
+These are wrapped [xStocks](https://xstocks.fi). A third party issues them, decides who may hold them and can pause or
+freeze them; CAISSON does not. The launcher decides which pairs are open, and the
+[live terms](https://caisson.world/app/terms) show the current list.
+
+## Where the tax goes
+
+```mermaid
+flowchart LR
+  trade([A buy or a sell]) --> tax[Trade tax, 1 to 5%]
+  tax --> ours[CAISSON's share, 0% today]
+  tax --> rest[Everything else]
+  rest --> creator[Creator]
+  rest --> holders[Holders]
+  rest --> burn[Buyback and burn]
+```
+
+The hook takes the tax inside the swap, always in OKB, USDC or the stock, never in the coin. Creators and holders claim
+theirs whenever they like.
+
+CAISSON's own share is 0% today. The contract caps it at 20% of the tax, makes any increase wait 48 hours in public, and
+never applies a new share to a coin that already launched.
+
+## The app
+
+| | |
+| --- | --- |
+| **Board** | What is moving now: trending, new, top and dividend coins, live trades and the Spotlight row |
+| **Trade** | Every token with a Uniswap v2, v3 or v4 pool on X Layer, with charts and a swap ticket. Coins launched here have no extra fee; other tokens cost 0.5% |
+| **Scan** | Reads a token's contract and pool from the chain, and says "unknown" when something cannot be proven |
+| **Creators** | Claim tax, follow your coins, edit links and description with a signature |
+| **Portfolio** | What a wallet holds and what it can claim |
+| **Boost** | A Spotlight place for 1, 6 or 24 hours (0.1, 0.4 or 1 OKB). Three places, then a queue |
+| **Terms** | The launch terms as the contracts state them right now, with their history |
+
+Available in English and 中文.
 
 ## Contracts (X Layer mainnet)
 
+Chain ID 196.
+
 | Contract | Address |
 | --- | --- |
-| CaissonLauncher | [`0x722962a27dE3292f89255bAdCd77D7B12EDce882`](https://www.oklink.com/xlayer/address/0x722962a27dE3292f89255bAdCd77D7B12EDce882) |
-| CaissonHook (Uniswap v4) | [`0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC`](https://www.oklink.com/xlayer/address/0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC) |
-| CaissonBoost | [`0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175`](https://www.oklink.com/xlayer/address/0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175) |
-| CaissonTokenDeployer | [`0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889`](https://www.oklink.com/xlayer/address/0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889) |
-| Uniswap v4 PoolManager | [`0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`](https://www.oklink.com/xlayer/address/0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32) |
+| `CaissonLauncher` | [`0x722962a27dE3292f89255bAdCd77D7B12EDce882`](https://www.oklink.com/xlayer/address/0x722962a27dE3292f89255bAdCd77D7B12EDce882) |
+| `CaissonHook` | [`0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC`](https://www.oklink.com/xlayer/address/0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC) |
+| `CaissonBoost` | [`0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175`](https://www.oklink.com/xlayer/address/0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175) |
+| `CaissonTokenDeployer` | [`0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889`](https://www.oklink.com/xlayer/address/0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889) |
+| Uniswap v4 `PoolManager` | [`0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`](https://www.oklink.com/xlayer/address/0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32) |
 
-The full deployment record is in [`contracts/deployments/196.json`](contracts/deployments/196.json).
-More about each contract: [`contracts/README.md`](contracts/README.md).
+**Check it yourself.** One command builds the source in this repository and compares the result with the code at those
+addresses. It also simulates launches that should work and launches that should be refused. Nothing is sent, so no wallet
+is involved.
 
-## Repository
-
+```bash
+npm ci
+(cd contracts && forge build)
+npm run deploy:check
 ```
-contracts/   Solidity (Foundry): launcher, Uniswap v4 hook, tokens, boost, tests
-indexer/     Ponder indexer for launches, trades, holders, claims and boosts
-server/      Metadata and images, Scan, the X Layer market data (all Uniswap pools)
-shared/      ABIs, deployments and helpers shared by the services
-web/         Next.js 16 site and app (English and 中文)
-scripts/     Local fork, example data, deploy page and checks
-```
+
+The [On-chain code](https://github.com/caissonworld/caisson/actions/workflows/onchain.yml) workflow does this on GitHub.
+How each contract works is described in [contracts/README.md](contracts/README.md).
+
+## Code map
+
+| Folder | Contents |
+| --- | --- |
+| [`contracts/`](contracts) | Launcher, Uniswap v4 hook, coins and Boost in Solidity, with their Foundry tests |
+| [`indexer/`](indexer) | Follows the contracts with Ponder and serves the read API |
+| [`server/`](server) | Images and metadata, Scan, market data for all X Layer pools, the keeper |
+| [`shared/`](shared) | ABIs, addresses, stock pairs and signing messages used by the services |
+| [`web/`](web) | The website and app, built with Next.js 16 |
+| [`scripts/`](scripts) | Local fork, example coins, checks |
+| [`docs/`](docs) | [Architecture](docs/architecture.md) |
 
 ## Run it locally
 
-Needs Node.js 22 and [Foundry](https://getfoundry.sh).
+Everything runs against a local copy of X Layer, so no real funds are needed. Install Node.js 22,
+[Foundry](https://getfoundry.sh) and, on Windows, Git Bash.
 
 ```bash
-npm install && npm --prefix web install
-
-# a local fork of X Layer with the contracts and example coins
-bash scripts/fork.sh anvil      # keep running
-bash scripts/fork.sh deploy
-npm run server                  # :5620
-bash scripts/fork.sh seed
-npm run indexer                 # :5610
-npm --prefix web run dev        # http://localhost:5600
+git clone https://github.com/caissonworld/caisson.git
+cd caisson
+npm ci && npm --prefix web ci
 ```
 
-Contract tests:
+Then, with one terminal for each command marked "stays open":
 
 ```bash
-cd contracts && forge test
+bash scripts/fork.sh anvil      # local X Layer on :8546          (stays open)
+bash scripts/fork.sh deploy     # put the contracts on it
+npm run server                  # images, Scan, market on :5620   (stays open)
+bash scripts/fork.sh seed       # nine example coins with trades
+npm run indexer                 # read API on :5610               (stays open)
+npm --prefix web run dev        # http://localhost:5600           (stays open)
 ```
 
-The fork uses anvil's public test accounts only. Never point the fork scripts at mainnet.
+To try stock pairs as well, run `npx tsx scripts/fork-seed.ts --stocks` after the seed.
+
+The fork uses Foundry's public test accounts. Their keys are known to everyone, so never send anything of value to them.
+All settings are explained in [.env.example](.env.example).
+
+## Tests
+
+```bash
+cd contracts && forge test --no-match-path "test/fork/*"    # unit, fuzz and invariant tests
+npm run typecheck                                           # server and indexer
+npm --prefix web run build                                  # web app, types included
+npx tsx scripts/stock-zap-test.ts                           # buy and sell every stock pair with OKB (needs the fork)
+```
 
 ## Security
 
-Please report security issues privately with GitHub's **Report a vulnerability** button (Security tab). See [SECURITY.md](SECURITY.md).
+Found a weakness? Use **Report a vulnerability** in the Security tab so it stays private until it is fixed. Details are in
+[SECURITY.md](SECURITY.md).
+
+Launching is open to everyone. A familiar name or logo does not show who made a coin, and any coin can go to zero. Compare
+contract addresses, and treat nothing here as financial advice.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The typefaces, Archivo and JetBrains Mono, are under the SIL Open Font License. Third-party names and logos
+in `web/public/assets/logos` belong to their owners and are not part of this license.

@@ -20,7 +20,7 @@ import {CaissonBoost, ICaissonLauncherBoost} from "../src/CaissonBoost.sol";
 ///     CAISSON_USDC          native Circle USDC           default 0xB6CEceAB302E2E4948951eE7843FC24E92933061
 ///     CAISSON_OUT           JSON path                    default deployments/<chainid>.json
 ///
-///   Settings (owner decisions 2026-12-28): native OKB tiers 35 / 59 OKB (about $3K / $5K) with first-buy caps
+///   Settings: native OKB tiers 35 / 59 OKB (about $3K / $5K) with first-buy caps
 ///   1 / 1.8 OKB; USDC tiers 3,000 / 5,000 with caps 85 / 153; platform share 0%; Boost 1 h 0.1 OKB, 6 h 0.4 OKB,
 ///   24 h 1 OKB. The broadcaster owns the contracts while they are wired, then hands ownership to CAISSON_OWNER
 ///   (two-step: the owner accepts with one transaction) unless the broadcaster already is that owner.

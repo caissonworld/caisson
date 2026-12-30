@@ -1,7 +1,7 @@
 "use client";
 // CAISSON's own coin: the box on the Board with its address, the "Official" label beside its name in every list,
 // and the notice on the page of a coin that only carries our name.
-// Lists carry no negative label (owner, 2026-12-29). Which coin is official is decided in lib/app/official.ts only.
+// Lists carry no negative label. Which coin is official is decided in lib/app/official.ts only.
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { useApi } from "@/lib/app/api";

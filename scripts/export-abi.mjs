@@ -1,4 +1,4 @@
-// Copies the ABIs of the CAISSON v2 contracts from Foundry's build output (contracts/out) into shared/abi.ts,
+// Copies the ABIs of the CAISSON contracts from Foundry's build output (contracts/out) into shared/abi.ts,
 // typed `as const` so viem and Ponder infer event and function types. Run after `forge build`.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

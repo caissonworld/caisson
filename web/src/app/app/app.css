@@ -1,4 +1,4 @@
-/* CAISSON v2 app. White, dense product UI. Every class is prefixed "a-" so nothing collides with the landing's
+/* CAISSON app. White, dense product UI. Every class is prefixed "a-" so nothing collides with the landing's
    globals.css (which also styles bare h2/button elements: the resets below undo that inside .ap). */
 .ap{
   --a-bg:#fff;--a-soft:#F7F5F2;--a-soft2:#EFEBE6;--a-line:#E9E3DD;--a-line2:#D8CFC7;

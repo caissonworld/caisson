@@ -152,7 +152,7 @@ function LaunchMarkup({ root, stocks }: { root: RefObject<HTMLElement | null>; s
         </dl>
       </div>
       <div className="stage" id="stage">
-        <div className="plinth" />
+        <div className="stand" />
         <span className="example"><T k="ex" /></span>
         <div className="phone-wrap" aria-hidden="true">
           <div className="phone" id="phone">

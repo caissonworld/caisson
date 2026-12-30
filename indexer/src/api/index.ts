@@ -8,7 +8,7 @@ import { BURN, getDeployment, NATIVE, networkName, XLAYER } from '../../../share
 import { STOCK_QUOTES, graduateAt, quoteDecimals, quoteKind, quoteName, quoteSymbol, stockUsdFromSqrt } from '../../../shared/quotes';
 
 /**
- * Read API for the CAISSON v2 web (bigints as strings). Amounts are raw units of each coin's quote asset
+ * Read API for the CAISSON web (bigints as strings). Amounts are raw units of each coin's quote asset
  * (native OKB 18 decimals, USDC 6, stock tokens 18); every response also carries USD figures worked out with the
  * live OKB price and, for stock pairs, the live price of that stock token.
  * Totals are summed in SQL; only the rows a response shows are loaded.

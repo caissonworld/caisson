@@ -1,9 +1,9 @@
 /**
- * Owner's admin page (Indonesian, not linked anywhere, noindex). Plain HTML + JS with the wallet's own provider:
+ * Admin page (not linked anywhere, noindex). Plain HTML + JS with the wallet's own provider:
  * the server only reads the chain and builds calldata; every change is a transaction the owner signs in Rabby.
  */
 export const ADMIN_HTML = String.raw`<!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,115 +38,115 @@ export const ADMIN_HTML = String.raw`<!doctype html>
 <body>
 <main>
   <h1>CAISSON admin</h1>
-  <p class="sub">Halaman khusus pemilik. Setiap perubahan dikirim sebagai transaksi dari dompet admin (Rabby). Server tidak memegang kunci apa pun.</p>
+  <p class="sub">For the launcher owner. Every change is a transaction signed in the admin wallet; the server keeps no keys.</p>
 
   <div class="card">
-    <div class="row"><button id="connect">Sambungkan dompet</button><span id="who" class="note">Belum tersambung</span></div>
+    <div class="row"><button id="connect">Connect wallet</button><span id="who" class="note">Not connected</span></div>
     <p class="note" id="ownerNote"></p>
   </div>
 
   <div class="card">
-    <h2>Keadaan sekarang</h2>
-    <div class="kv" id="state"><div>Memuat…</div><div></div></div>
+    <h2>Current state</h2>
+    <div class="kv" id="state"><div>Loading…</div><div></div></div>
   </div>
 
   <div class="card">
-    <h2>Bagian CAISSON dari pajak (untuk koin BARU saja)</h2>
-    <p class="note">Maksimal 20% dari pajak. Kenaikan baru berlaku 48 jam setelah dikirim. Penurunan langsung berlaku. Koin yang sudah launch tidak pernah berubah.</p>
-    <div class="row"><input type="number" id="share" min="0" max="20" step="0.5" value="0"><span>% dari pajak</span><button data-act="share">Kirim</button><button class="ghost" data-act="cancelShare">Batalkan jadwal kenaikan</button></div>
+    <h2>CAISSON's share of the tax (new coins only)</h2>
+    <p class="note">At most 20% of the tax. Increases take effect 48 hours after they are sent, decreases immediately. Launched coins keep their terms.</p>
+    <div class="row"><input type="number" id="share" min="0" max="20" step="0.5" value="0"><span>% of the tax</span><button data-act="share">Send</button><button class="ghost" data-act="cancelShare">Cancel scheduled increase</button></div>
   </div>
 
   <div class="card">
-    <h2>Launch baru</h2>
-    <div class="row"><button data-act="pause">Jeda launch baru</button><button class="ghost" data-act="unpause">Buka lagi</button><span class="note">Trading koin yang sudah ada tidak pernah berhenti.</span></div>
-    <h2 style="margin-top:16px">Market cap awal dan batas pembelian pertama (OKB)</h2>
-    <p class="note">Sesuaikan bila harga OKB berubah jauh. Hanya untuk launch baru.</p>
-    <div class="row">Rendah <input type="number" id="mLow" step="0.1"> OKB · batas beli <input type="number" id="bLow" step="0.1"> OKB</div>
-    <div class="row">Tinggi <input type="number" id="mHigh" step="0.1"> OKB · batas beli <input type="number" id="bHigh" step="0.1"> OKB</div>
-    <div class="row"><button data-act="quoteOkb">Simpan untuk OKB</button></div>
+    <h2>New launches</h2>
+    <div class="row"><button data-act="pause">Pause new launches</button><button class="ghost" data-act="unpause">Resume</button><span class="note">Coins that exist keep trading.</span></div>
+    <h2 style="margin-top:16px">Opening market cap and first-buy limit (OKB)</h2>
+    <p class="note">Update when the OKB price has moved far. New launches only.</p>
+    <div class="row">Low <input type="number" id="mLow" step="0.1"> OKB · first-buy limit <input type="number" id="bLow" step="0.1"> OKB</div>
+    <div class="row">High <input type="number" id="mHigh" step="0.1"> OKB · first-buy limit <input type="number" id="bHigh" step="0.1"> OKB</div>
+    <div class="row"><button data-act="quoteOkb">Save for OKB</button></div>
   </div>
 
   <div class="card">
-    <h2>Pasangan saham</h2>
-    <p class="note">Koin baru bisa dipasangkan dengan token saham ini. Nilainya selalu sama dalam dolar (market cap awal $3.000 / $5.000, batas beli pertama $85 / $153); jumlah tokennya dihitung dari harga saham saat tombol ditekan. Tekan "Perbarui" lagi bila harga saham sudah bergeser lebih dari sekitar 10%. Hanya untuk launch baru.</p>
-    <div class="row"><button data-act="stocksOn">Aktifkan semua yang belum aktif</button><span class="note">Dompet meminta satu tanda tangan per saham. Berhenti sendiri bila satu dibatalkan.</span></div>
+    <h2>Stock pairs</h2>
+    <p class="note">New coins can be priced in these stock tokens. The dollar values are always the same (opening market cap $3,000 / $5,000, first-buy limit $85 / $153); the token amounts are worked out from the stock price when the button is pressed. Press "Update" again when a stock has moved more than about 10%. New launches only.</p>
+    <div class="row"><button data-act="stocksOn">Allow all that are off</button><span class="note">The wallet asks for one signature per stock and stops when one is cancelled.</span></div>
     <div id="stocks"></div>
   </div>
 
   <div class="card">
-    <h2>Harga Boost (OKB)</h2>
-    <div class="row">1 jam <input type="number" id="p0" step="0.01"> · 6 jam <input type="number" id="p1" step="0.01"> · 24 jam <input type="number" id="p2" step="0.01"></div>
-    <div class="row"><button data-act="plans">Simpan harga (3 transaksi)</button><span class="note">Isi 0 untuk mematikan satu paket.</span></div>
+    <h2>Boost prices (OKB)</h2>
+    <div class="row">1 hour <input type="number" id="p0" step="0.01"> · 6 hours <input type="number" id="p1" step="0.01"> · 24 hours <input type="number" id="p2" step="0.01"></div>
+    <div class="row"><button data-act="plans">Save prices (3 transactions)</button><span class="note">0 switches a plan off.</span></div>
   </div>
 
   <div class="card">
-    <h2>Keeper dan treasury</h2>
-    <div class="row">Keeper <input id="keeper" placeholder="0x…" size="44"><button data-act="keeper">Simpan</button></div>
-    <div class="row">Treasury <input id="treasury" placeholder="0x…" size="44"><button data-act="treasury">Simpan</button></div>
-    <div class="row"><button class="ghost" data-act="claimOkb">Tarik bagian CAISSON (OKB) ke treasury</button><button class="ghost" data-act="claimUsdc">Tarik bagian CAISSON (USDC) ke treasury</button></div>
+    <h2>Keeper and treasury</h2>
+    <div class="row">Keeper <input id="keeper" placeholder="0x…" size="44"><button data-act="keeper">Save</button></div>
+    <div class="row">Treasury <input id="treasury" placeholder="0x…" size="44"><button data-act="treasury">Save</button></div>
+    <div class="row"><button class="ghost" data-act="claimOkb">Send CAISSON's share (OKB) to the treasury</button><button class="ghost" data-act="claimUsdc">Send CAISSON's share (USDC) to the treasury</button></div>
   </div>
 
   <div class="card">
-    <h2>Sembunyikan koin dari web</h2>
-    <p class="note">Hanya menyembunyikan dari situs CAISSON (misalnya gambar tidak pantas). Di blockchain koin tetap ada dan tetap bisa diperdagangkan.</p>
-    <div class="row"><input id="hideCoin" placeholder="alamat koin 0x…" size="44"><input id="hideReason" placeholder="alasan singkat" size="24"></div>
-    <div class="row"><button id="hideBtn">Sembunyikan</button><button class="ghost" id="showBtn">Tampilkan lagi</button></div>
+    <h2>Hide a coin on the website</h2>
+    <p class="note">Hides it on the CAISSON website only, for example because of an offensive picture. The coin still exists on chain and still trades.</p>
+    <div class="row"><input id="hideCoin" placeholder="coin address 0x…" size="44"><input id="hideReason" placeholder="short reason" size="24"></div>
+    <div class="row"><button id="hideBtn">Hide</button><button class="ghost" id="showBtn">Show again</button></div>
     <div id="hiddenList" class="note"></div>
   </div>
 
   <div class="card">
-    <h2>Kepemilikan</h2>
-    <div class="row"><button class="ghost" data-act="acceptLauncher">Terima kepemilikan launcher</button><button class="ghost" data-act="acceptBoost">Terima kepemilikan Boost</button></div>
-    <p class="note">Hanya perlu sekali, bila kontrak di-deploy dari dompet lain lalu diserahkan ke dompet ini.</p>
+    <h2>Ownership</h2>
+    <div class="row"><button class="ghost" data-act="acceptLauncher">Accept launcher ownership</button><button class="ghost" data-act="acceptBoost">Accept Boost ownership</button></div>
+    <p class="note">Needed once, when another wallet deployed the contracts and handed them over.</p>
   </div>
 
-  <div class="card"><h2>Catatan</h2><div id="log" class="note">Siap.</div></div>
+  <div class="card"><h2>Log</h2><div id="log" class="note">Ready.</div></div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let account = null, state = null;
 const log = (t) => { $('log').textContent = new Date().toLocaleTimeString() + '  ' + t + '\n' + $('log').textContent; };
-const eth = () => { if (!window.ethereum) throw new Error('Dompet tidak ditemukan. Buka halaman ini di Chrome yang ada Rabby.'); return window.ethereum; };
+const eth = () => { if (!window.ethereum) throw new Error('No wallet found. Open this page in a browser that has one.'); return window.ethereum; };
 const short = (a) => a ? a.slice(0, 6) + '…' + a.slice(-4) : '-';
-const okb = (wei) => (Number(BigInt(wei)) / 1e18).toLocaleString('id-ID', { maximumFractionDigits: 4 });
+const okb = (wei) => (Number(BigInt(wei)) / 1e18).toLocaleString('en-US', { maximumFractionDigits: 4 });
 
 async function load() {
   const r = await fetch('/admin/state');
   state = await r.json();
   const s = state;
   const kv = [
-    ['Jaringan', s.network + ' (chain ' + s.chainId + ')'],
-    ['Pemilik launcher', s.owner + (s.pendingOwner && s.pendingOwner !== '0x0000000000000000000000000000000000000000' ? '  (menunggu diterima: ' + s.pendingOwner + ')' : '')],
-    ['Bagian CAISSON sekarang', (s.platformShareBps / 100) + '% dari pajak'],
-    ['Jadwal kenaikan', s.pendingAt ? (s.pendingBps / 100) + '% mulai ' + new Date(s.pendingAt * 1000).toLocaleString('id-ID') : 'tidak ada'],
-    ['Launch baru', s.paused ? 'DIJEDA' : 'terbuka'],
+    ['Network', s.network + ' (chain ' + s.chainId + ')'],
+    ['Launcher owner', s.owner + (s.pendingOwner && s.pendingOwner !== '0x0000000000000000000000000000000000000000' ? '  (waiting for acceptance: ' + s.pendingOwner + ')' : '')],
+    ['CAISSON share now', (s.platformShareBps / 100) + '% of the tax'],
+    ['Scheduled increase', s.pendingAt ? (s.pendingBps / 100) + '% from ' + new Date(s.pendingAt * 1000).toLocaleString('en-US') : 'none'],
+    ['New launches', s.paused ? 'PAUSED' : 'open'],
     ['Keeper', s.keeper],
     ['Treasury', s.treasury],
-    ['OKB: market cap awal', okb(s.okb.mcapLow) + ' / ' + okb(s.okb.mcapHigh) + ' OKB'],
-    ['OKB: batas beli pertama', okb(s.okb.firstBuyLow) + ' / ' + okb(s.okb.firstBuyHigh) + ' OKB'],
-    ['Boost', s.plans.map((p) => (p.duration / 3600) + ' jam = ' + okb(p.price) + ' OKB').join(' · ')],
-    ['Bagian CAISSON belum ditarik', okb(s.platformFees.okb) + ' OKB · ' + (Number(s.platformFees.usdc) / 1e6).toFixed(2) + ' USDC'],
+    ['OKB: opening market cap', okb(s.okb.mcapLow) + ' / ' + okb(s.okb.mcapHigh) + ' OKB'],
+    ['OKB: first-buy limit', okb(s.okb.firstBuyLow) + ' / ' + okb(s.okb.firstBuyHigh) + ' OKB'],
+    ['Boost', s.plans.map((p) => (p.duration / 3600) + ' h = ' + okb(p.price) + ' OKB').join(' · ')],
+    ['CAISSON share not yet sent', okb(s.platformFees.okb) + ' OKB · ' + (Number(s.platformFees.usdc) / 1e6).toFixed(2) + ' USDC'],
   ];
   $('state').innerHTML = kv.map(([k, v]) => '<div>' + k + '</div><div><code>' + v + '</code></div>').join('');
   $('stocks').innerHTML = (s.stocks || []).map((x) => {
-    const now = x.usd ? '$' + x.usd.toFixed(2) : 'harga belum terbaca';
-    const set = x.enabled ? 'AKTIF, market cap awal ' + okb(x.mcapLow) + ' / ' + okb(x.mcapHigh) + ' ' + x.symbol + ' (sekarang senilai $' + Math.round(Number(BigInt(x.mcapLow)) / 1e18 * x.usd).toLocaleString('id-ID') + ' / $' + Math.round(Number(BigInt(x.mcapHigh)) / 1e18 * x.usd).toLocaleString('id-ID') + ')' : 'belum aktif';
-    const fee = BigInt(x.platformFees) > 0n ? ' <button class="ghost" data-stock="' + x.address + '" data-do="claim">Tarik ' + okb(x.platformFees) + ' ' + x.symbol + '</button>' : '';
-    return '<div class="row"><b>' + x.name + '</b> <code>' + x.symbol + '</code> ' + now + ' · ' + set + '</div><div class="row"><button data-stock="' + x.address + '" data-do="on">' + (x.enabled ? 'Perbarui ke harga sekarang' : 'Aktifkan') + '</button>' + (x.enabled ? '<button class="ghost" data-stock="' + x.address + '" data-do="off">Matikan</button>' : '') + fee + '</div>';
+    const now = x.usd ? '$' + x.usd.toFixed(2) : 'price not read yet';
+    const set = x.enabled ? 'ON, opening market cap ' + okb(x.mcapLow) + ' / ' + okb(x.mcapHigh) + ' ' + x.symbol + ' (worth $' + Math.round(Number(BigInt(x.mcapLow)) / 1e18 * x.usd).toLocaleString('en-US') + ' / $' + Math.round(Number(BigInt(x.mcapHigh)) / 1e18 * x.usd).toLocaleString('en-US') + ')' : 'off';
+    const fee = BigInt(x.platformFees) > 0n ? ' <button class="ghost" data-stock="' + x.address + '" data-do="claim">Send ' + okb(x.platformFees) + ' ' + x.symbol + '</button>' : '';
+    return '<div class="row"><b>' + x.name + '</b> <code>' + x.symbol + '</code> ' + now + ' · ' + set + '</div><div class="row"><button data-stock="' + x.address + '" data-do="on">' + (x.enabled ? 'Update to the current price' : 'Allow') + '</button>' + (x.enabled ? '<button class="ghost" data-stock="' + x.address + '" data-do="off">Close</button>' : '') + fee + '</div>';
   }).join('');
   document.querySelectorAll('button[data-stock]').forEach((b) => b.onclick = () => b.dataset.do === 'claim' ? send('claimPlatformFees', [b.dataset.stock]) : send('setQuoteStock', [b.dataset.stock, b.dataset.do === 'on']));
   $('mLow').value = Number(BigInt(s.okb.mcapLow)) / 1e18; $('mHigh').value = Number(BigInt(s.okb.mcapHigh)) / 1e18;
   $('bLow').value = Number(BigInt(s.okb.firstBuyLow)) / 1e18; $('bHigh').value = Number(BigInt(s.okb.firstBuyHigh)) / 1e18;
   s.plans.forEach((p, i) => { $('p' + i).value = Number(BigInt(p.price)) / 1e18; });
   $('keeper').value = s.keeper; $('treasury').value = s.treasury;
-  $('hiddenList').innerHTML = s.hidden.length ? 'Disembunyikan: ' + s.hidden.map((h) => '<code>' + h.coin + '</code> (' + h.reason + ')').join(', ') : 'Belum ada koin yang disembunyikan.';
+  $('hiddenList').innerHTML = s.hidden.length ? 'Hidden: ' + s.hidden.map((h) => '<code>' + h.coin + '</code> (' + h.reason + ')').join(', ') : 'No hidden coins.';
   ownerNote();
 }
 
 function ownerNote() {
   if (!account || !state) return;
   const isOwner = account.toLowerCase() === state.owner.toLowerCase();
-  $('ownerNote').innerHTML = isOwner ? '<span class="ok">Dompet ini adalah pemilik launcher.</span>' : '<span class="warn">Dompet ini BUKAN pemilik launcher; transaksi akan ditolak kontrak.</span>';
+  $('ownerNote').innerHTML = isOwner ? '<span class="ok">This wallet owns the launcher.</span>' : '<span class="warn">This wallet does not own the launcher; the contract will refuse its transactions.</span>';
 }
 
 $('connect').onclick = async () => {
@@ -158,22 +158,22 @@ $('connect').onclick = async () => {
       if (e && e.code === 4902) await eth().request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0xc4', chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: ['https://www.oklink.com/xlayer'] }] });
       else throw e;
     }
-    $('who').textContent = 'Tersambung: ' + short(a);
+    $('who').textContent = 'Connected: ' + short(a);
     ownerNote();
-  } catch (e) { log('Gagal menyambung: ' + (e.message || e)); }
+  } catch (e) { log('Could not connect: ' + (e.message || e)); }
 };
 
 async function send(action, args) {
-  if (!account) { log('Sambungkan dompet dulu.'); return false; }
+  if (!account) { log('Connect a wallet first.'); return false; }
   const r = await fetch('/admin/tx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, args }) });
   const tx = await r.json();
-  if (!r.ok) { log('Ditolak: ' + tx.error); return false; }
+  if (!r.ok) { log('Refused: ' + tx.error); return false; }
   try {
     const hash = await eth().request({ method: 'eth_sendTransaction', params: [{ from: account, to: tx.to, data: tx.data, value: '0x0' }] });
-    log(tx.label + ' dikirim: ' + hash);
+    log(tx.label + ' sent: ' + hash);
     setTimeout(load, 4000);
     return true;
-  } catch (e) { log(tx.label + ' dibatalkan atau gagal: ' + (e.message || e)); return false; }
+  } catch (e) { log(tx.label + ' was cancelled or failed: ' + (e.message || e)); return false; }
 }
 
 document.querySelectorAll('button[data-act]').forEach((b) => b.onclick = async () => {
@@ -194,7 +194,7 @@ document.querySelectorAll('button[data-act]').forEach((b) => b.onclick = async (
 });
 
 async function moderate(hidden) {
-  if (!account) { log('Sambungkan dompet dulu.'); return; }
+  if (!account) { log('Connect a wallet first.'); return; }
   const coin = $('hideCoin').value.trim().toLowerCase();
   const reason = $('hideReason').value.trim().slice(0, 80) || (hidden ? 'hidden by admin' : 'shown again');
   const timestamp = Math.floor(Date.now() / 1000);
@@ -204,14 +204,14 @@ async function moderate(hidden) {
     const signature = await eth().request({ method: 'personal_sign', params: [m.message, account] });
     const r = await fetch('/admin/hidden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ coin, hidden, reason, timestamp, signature }) });
     const j = await r.json();
-    log(r.ok ? (hidden ? 'Disembunyikan: ' : 'Ditampilkan lagi: ') + coin : 'Ditolak: ' + j.error);
+    log(r.ok ? (hidden ? 'Hidden: ' : 'Shown again: ') + coin : 'Refused: ' + j.error);
     load();
-  } catch (e) { log('Tanda tangan dibatalkan: ' + (e.message || e)); }
+  } catch (e) { log('Signature cancelled: ' + (e.message || e)); }
 }
 $('hideBtn').onclick = () => moderate(true);
 $('showBtn').onclick = () => moderate(false);
 
-load().catch((e) => log('Gagal memuat keadaan: ' + e.message));
+load().catch((e) => log('Could not load the state: ' + e.message));
 </script>
 </body>
 </html>`;

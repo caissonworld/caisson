@@ -1,4 +1,4 @@
-/* CAISSON v2 landing (ported from docs/design/landing.css). Palette from the owner's reference; lime is the one colour that steps out of it. */
+/* CAISSON landing (ported from docs/design/landing.css). Palette from the owner's reference; lime is the one colour that steps out of it. */
 :root{
   --bg:#100D0B;--umber:#1C1613;--umber-2:#2A221D;--umber-3:#3A302A;
   --slate:#4B5158;--slate-2:#646668;--sky:#A1A4AB;
@@ -150,7 +150,7 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
 .facts3 dt{font-family:var(--mono);font-weight:500;font-size:clamp(30px,3.7vw,62px);line-height:1;letter-spacing:-.06em}
 .facts3 dd{margin-top:10px;font-size:14.5px;opacity:.68}
 .stage{position:relative;min-height:790px;--ps:1}
-.plinth{position:absolute;left:9%;right:0;top:27%;bottom:0;background:var(--orange);border-top-left-radius:var(--r)}
+.stand{position:absolute;left:9%;right:0;top:27%;bottom:0;background:var(--orange);border-top-left-radius:var(--r)}
 .stage .example{position:absolute;right:22px;bottom:20px;color:#1a0d05}
 .touch{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .touch li{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 7px;border-radius:999px;background:var(--ink);color:var(--cream);font-size:13.5px;font-weight:500;transition:background-color 300ms ease,color 300ms ease,transform 400ms var(--ease-out)}
@@ -253,7 +253,7 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
   .launch{grid-template-columns:1fr}
   .launch-copy{gap:36px;padding-bottom:28px}
   .stage{min-height:730px;--ps:.94}
-  .plinth{left:0;top:30%;border-top-right-radius:var(--r)}
+  .stand{left:0;top:30%;border-top-right-radius:var(--r)}
   .stage .example{bottom:auto;top:calc(30% + 14px);right:14px}
   .phone-wrap,.launch-copy:has(.stockp)+.stage .phone-wrap{top:20px}
 }

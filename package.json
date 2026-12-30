@@ -1,5 +1,15 @@
 {
-  "name": "caisson-v2",
+  "name": "caisson",
+  "description": "Coin launchpad and trading app on X Layer",
+  "homepage": "https://caisson.world",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caissonworld/caisson.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "private": true,
   "type": "module",
   "workspaces": [
@@ -8,13 +18,13 @@
   ],
   "scripts": {
     "abi": "node scripts/export-abi.mjs",
-    "indexer": "npm run dev -w @caisson-v2/indexer",
+    "indexer": "npm run dev -w @caisson/indexer",
     "fork:deploy": "bash scripts/fork.sh deploy",
     "fork:seed": "bash scripts/fork.sh seed",
-    "deploy:page": "tsx scripts/deploy-page.ts",
-    "deploy:test": "tsx scripts/deploy-page.ts --test",
-    "server": "npm run dev -w @caisson-v2/server",
-    "keeper": "npm run keeper -w @caisson-v2/server"
+    "server": "npm run dev -w @caisson/server",
+    "keeper": "npm run keeper -w @caisson/server",
+    "deploy:check": "tsx scripts/deploy-check.ts",
+    "typecheck": "npm run typecheck --workspaces"
   },
   "devDependencies": {
     "@types/node": "20.19.43",

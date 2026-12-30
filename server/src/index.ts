@@ -14,7 +14,7 @@ import { transportOver } from './rpc';
 import { scanToken, type ScanResult } from './scan';
 
 /**
- * CAISSON v2 metadata server.
+ * CAISSON metadata server.
  * - POST /upload    image (PNG, JPEG, WEBP, GIF; max 5 MB) -> content-addressed file under /i/
  * - POST /metadata  launch metadata JSON (name, ticker, description, category, image, links) -> /m/<sha256>.json,
  *                   the URI the launch transaction writes on chain. Content-addressed, so it can never change.

@@ -43,7 +43,7 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
 
   app.get('/admin/hide-message', (c) => {
     const coin = c.req.query('coin') ?? '';
-    if (!isAddress(coin)) return c.json({ error: 'alamat koin tidak valid' }, 400);
+    if (!isAddress(coin)) return c.json({ error: 'invalid coin address' }, 400);
     const reason = cleanText(c.req.query('reason')).slice(0, 80);
     return c.json({ message: hideMessage(coin, c.req.query('hidden') === 'true', reason, Number(c.req.query('timestamp'))) });
   });
@@ -57,22 +57,22 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
       return c.json({ error: 'send JSON' }, 400);
     }
     const coin = String(raw.coin ?? '');
-    if (!isAddress(coin)) return c.json({ error: 'alamat koin tidak valid' }, 400);
+    if (!isAddress(coin)) return c.json({ error: 'invalid coin address' }, 400);
     const hidden = raw.hidden === true;
     const reason = cleanText(raw.reason).slice(0, 80);
     const timestamp = Number(raw.timestamp);
     if (!Number.isInteger(timestamp) || Math.abs(Math.floor(Date.now() / 1000) - timestamp) > HIDE_MAX_AGE_SECONDS) {
-      return c.json({ error: 'tanda tangan kedaluwarsa, ulangi' }, 400);
+      return c.json({ error: 'signature expired, try again' }, 400);
     }
     const signature = typeof raw.signature === 'string' && /^0x[0-9a-fA-F]+$/.test(raw.signature) ? (raw.signature as Hex) : null;
-    if (!signature) return c.json({ error: 'tanda tangan tidak ada' }, 400);
+    if (!signature) return c.json({ error: 'signature missing' }, 400);
     const map = readHidden();
     const prev = map[coin.toLowerCase()];
-    if (prev && timestamp <= prev.at) return c.json({ error: 'sudah ada perubahan yang sama atau lebih baru' }, 409);
+    if (prev && timestamp <= prev.at) return c.json({ error: 'there is already an equal or newer change' }, 409);
     const owner = await client.readContract({ ...L, functionName: 'owner' }).catch(() => null);
-    if (!owner) return c.json({ error: 'tidak bisa membaca pemilik launcher' }, 503);
+    if (!owner) return c.json({ error: 'could not read the launcher owner' }, 503);
     const ok = await client.verifyMessage({ address: owner, message: hideMessage(coin, hidden, reason, timestamp), signature }).catch(() => false);
-    if (!ok) return c.json({ error: 'tanda tangan bukan dari pemilik launcher' }, 403);
+    if (!ok) return c.json({ error: 'not signed by the launcher owner' }, 403);
     map[coin.toLowerCase()] = { hidden, reason, at: timestamp };
     writeAtomic(HIDDEN, JSON.stringify(map));
     return c.json({ ok: true, coins: hiddenList() });
@@ -81,10 +81,10 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
   /** Dollars per whole stock token, read from its Uniswap v3 pool right now. */
   const stockUsd = async (address: string) => {
     const s = stockQuote(address);
-    if (!s) throw new Error('saham tidak dikenal');
+    if (!s) throw new Error('unknown stock');
     const [sqrtP] = await client.readContract({ abi: slot0Abi, address: s.pool, functionName: 'slot0' });
     const usd = stockUsdFromSqrt(s, sqrtP);
-    if (!(usd > 0)) throw new Error('harga saham belum terbaca');
+    if (!(usd > 0)) throw new Error('the stock price could not be read');
     return usd;
   };
   /** Dollars as raw units of an 18-decimal token priced at `usd`, rounded to six digits after the point. */
@@ -129,7 +129,7 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
     });
     const stocks = STOCK_QUOTES.map((s, i) => {
       const [cfg, fees, slot] = reads.slice(i * 3, i * 3 + 3) as { status: string; result?: unknown }[];
-      if (cfg!.status !== 'success' || fees!.status !== 'success') throw new Error(`setelan ${s.name} belum terbaca`);
+      if (cfg!.status !== 'success' || fees!.status !== 'success') throw new Error(`could not read the settings of ${s.name}`);
       const usd = slot!.status === 'success' ? stockUsdFromSqrt(s, (slot!.result as readonly bigint[])[0]!) : 0;
       return { address: s.address, symbol: s.symbol, name: s.name, usd, ...q(cfg!.result as Parameters<typeof q>[0]), platformFees: String(fees!.result) };
     });
@@ -166,7 +166,7 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
     const a = body.args ?? [];
     const okbWei = (v: unknown) => {
       const s = String(v ?? '').trim();
-      if (!/^\d+(\.\d{1,18})?$/.test(s)) throw new Error(`angka OKB tidak valid: ${s}`);
+      if (!/^\d+(\.\d{1,18})?$/.test(s)) throw new Error(`invalid OKB amount: ${s}`);
       return parseEther(s);
     };
     const tx = (to: Hex, label: string, data: Hex) => c.json({ to, label, data });
@@ -174,50 +174,50 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
       switch (body.action) {
         case 'setPlatformShare': {
           const bps = Number(a[0]);
-          if (!Number.isInteger(bps) || bps < 0 || bps > 2_000) throw new Error('bagian harus 0 sampai 20%');
-          return tx(d.launcher, `Bagian CAISSON ${bps / 100}%`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setPlatformShare', args: [bps] }));
+          if (!Number.isInteger(bps) || bps < 0 || bps > 2_000) throw new Error('the share must be between 0 and 20%');
+          return tx(d.launcher, `CAISSON share ${bps / 100}%`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setPlatformShare', args: [bps] }));
         }
         case 'cancelPlatformShare':
-          return tx(d.launcher, 'Batalkan jadwal kenaikan', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'cancelPlatformShare' }));
+          return tx(d.launcher, 'Cancel scheduled increase', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'cancelPlatformShare' }));
         case 'setLaunchesPaused':
-          return tx(d.launcher, a[0] === true ? 'Jeda launch' : 'Buka launch', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setLaunchesPaused', args: [a[0] === true] }));
+          return tx(d.launcher, a[0] === true ? 'Pause launches' : 'Resume launches', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setLaunchesPaused', args: [a[0] === true] }));
         case 'setQuoteOkb': {
           const [mLow, mHigh, bLow, bHigh] = a.slice(0, 4).map(okbWei) as [bigint, bigint, bigint, bigint];
-          if (mLow === 0n || mHigh < mLow) throw new Error('market cap rendah harus > 0 dan tidak lebih dari yang tinggi');
-          if (bLow * 10n > mLow || bHigh * 10n > mHigh) throw new Error('batas beli pertama paling besar 10% dari market cap awal');
-          return tx(d.launcher, 'Atur OKB', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [NATIVE, true, mLow, mHigh, bLow, bHigh] }));
+          if (mLow === 0n || mHigh < mLow) throw new Error('the low market cap must be above 0 and not above the high one');
+          if (bLow * 10n > mLow || bHigh * 10n > mHigh) throw new Error('the first-buy limit can be at most 10% of the opening market cap');
+          return tx(d.launcher, 'Set OKB', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [NATIVE, true, mLow, mHigh, bLow, bHigh] }));
         }
         case 'setQuoteStock': {
           // args: [stock address, on/off]. The dollar values are fixed; the units follow the stock's price right now.
           const s = stockQuote(String(a[0] ?? ''));
-          if (!s) throw new Error('saham tidak dikenal');
-          if (a[1] !== true) return tx(d.launcher, `Matikan pasangan ${s.name}`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, false, 0n, 0n, 0n, 0n] }));
+          if (!s) throw new Error('unknown stock');
+          if (a[1] !== true) return tx(d.launcher, `Close pair ${s.name}`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, false, 0n, 0n, 0n, 0n] }));
           const usd = await stockUsd(s.address);
           const u = (dollars: number) => stockUnits(dollars, usd);
-          return tx(d.launcher, `Pasangan ${s.name} (harga $${usd.toFixed(2)})`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, true, u(STOCK_USD.mcapLow), u(STOCK_USD.mcapHigh), u(STOCK_USD.firstBuyLow), u(STOCK_USD.firstBuyHigh)] }));
+          return tx(d.launcher, `Pair ${s.name} (price $${usd.toFixed(2)})`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, true, u(STOCK_USD.mcapLow), u(STOCK_USD.mcapHigh), u(STOCK_USD.firstBuyLow), u(STOCK_USD.firstBuyHigh)] }));
         }
         case 'setPlan': {
           const id = Number(a[0]);
-          if (![0, 1, 2].includes(id)) throw new Error('paket tidak dikenal');
-          return tx(d.boost, `Harga Boost paket ${id + 1}`, encodeFunctionData({ abi: caissonBoostAbi, functionName: 'setPlan', args: [id, PLAN_DURATIONS[id]!, okbWei(a[1])] }));
+          if (![0, 1, 2].includes(id)) throw new Error('unknown plan');
+          return tx(d.boost, `Boost price, plan ${id + 1}`, encodeFunctionData({ abi: caissonBoostAbi, functionName: 'setPlan', args: [id, PLAN_DURATIONS[id]!, okbWei(a[1])] }));
         }
         case 'setKeeper':
         case 'setTreasury': {
           const who = String(a[0] ?? '');
-          if (!isAddress(who) || who === zeroAddress) throw new Error('alamat tidak valid');
-          return tx(d.launcher, body.action === 'setKeeper' ? 'Ganti keeper' : 'Ganti treasury', encodeFunctionData({ abi: caissonLauncherAbi, functionName: body.action, args: [who] }));
+          if (!isAddress(who) || who === zeroAddress) throw new Error('invalid address');
+          return tx(d.launcher, body.action === 'setKeeper' ? 'Change keeper' : 'Change treasury', encodeFunctionData({ abi: caissonLauncherAbi, functionName: body.action, args: [who] }));
         }
         case 'claimPlatformFees': {
           const stock = stockQuote(String(a[0] ?? ''));
           const usdc = a[0] === 'usdc';
-          return tx(d.hook, `Tarik bagian CAISSON (${stock ? stock.symbol : usdc ? 'USDC' : 'OKB'})`, encodeFunctionData({ abi: caissonHookAbi, functionName: 'claimPlatformFees', args: [stock ? stock.address : usdc ? d.usdc : NATIVE] }));
+          return tx(d.hook, `Send CAISSON share (${stock ? stock.symbol : usdc ? 'USDC' : 'OKB'})`, encodeFunctionData({ abi: caissonHookAbi, functionName: 'claimPlatformFees', args: [stock ? stock.address : usdc ? d.usdc : NATIVE] }));
         }
         case 'acceptLauncher':
-          return tx(d.launcher, 'Terima kepemilikan launcher', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'acceptOwnership' }));
+          return tx(d.launcher, 'Accept launcher ownership', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'acceptOwnership' }));
         case 'acceptBoost':
-          return tx(d.boost, 'Terima kepemilikan Boost', encodeFunctionData({ abi: caissonBoostAbi, functionName: 'acceptOwnership' }));
+          return tx(d.boost, 'Accept Boost ownership', encodeFunctionData({ abi: caissonBoostAbi, functionName: 'acceptOwnership' }));
         default:
-          throw new Error('aksi tidak dikenal');
+          throw new Error('unknown action');
       }
     } catch (e) {
       return c.json({ error: (e as Error).message }, 400);

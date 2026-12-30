@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local X Layer fork for testing the backend: deploy the CAISSON v2 contracts and (optionally) seed example coins.
+# Local X Layer fork for testing the backend: deploy the CAISSON contracts and (optionally) seed example coins.
 #
 #   1. bash scripts/fork.sh anvil      -> starts the fork 10 hours in the past (keeps chain id 196); leave it running
 #   2. bash scripts/fork.sh deploy     -> contracts/deployments/fork.json

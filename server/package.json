@@ -1,5 +1,5 @@
 {
-  "name": "@caisson-v2/server",
+  "name": "@caisson/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",

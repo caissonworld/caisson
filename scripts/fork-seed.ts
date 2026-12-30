@@ -1,5 +1,5 @@
 /**
- * LOCAL FORK ONLY. Fills a freshly deployed CAISSON v2 stack with ten hours of example activity so the web has
+ * LOCAL FORK ONLY. Fills a freshly deployed CAISSON stack with ten hours of example activity so the web has
  * something real to show: coins with images and metadata (through the metadata server), buys and sells through
  * the official Universal Router (the same swap code the web uses: web/src/lib/app/swap.ts), boosts, a creator
  * profile edit, claims and a keeper buyback.

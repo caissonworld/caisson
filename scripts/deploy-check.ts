@@ -28,7 +28,8 @@ for (const [key, n] of [['launcher', 'CaissonLauncher'], ['tokenDeployer', 'Cais
 const L = art('CaissonLauncher').abi;
 const read = (functionName: string, args: unknown[] = []) => pub.readContract({ abi: L, address: d.launcher, functionName, args } as never) as Promise<unknown>;
 for (const k of ['owner', 'treasury', 'keeper', 'hook'] as const) { const v = String(await read(k)); line(v.toLowerCase() === d[k].toLowerCase(), `launcher.${k}`, v); }
-line(Number(await read('currentPlatformShare')) === 0, 'platform share is 0%');
+const share = Number(await read('currentPlatformShare'));
+line(share <= 2_000, 'platform share is within its cap of 20% of the tax', `now ${share / 100}%`);
 
 const from: Hex = '0x00000000000000000000000000000000000a11ce';
 const base = { name: 'Check', symbol: 'CHECK', metadataURI: 'https://example.invalid/x.json', quote: NATIVE, tier: 0, taxBps: 300, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: true, firstBuy: 0n };

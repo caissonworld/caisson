@@ -106,7 +106,7 @@ never applies a new share to a coin that already launched.
 
 ## The app
 
-| | |
+| Page | What it does |
 | --- | --- |
 | **Board** | What is moving now: trending, new, top and dividend coins, live trades and the Spotlight row |
 | **Trade** | Every token with a Uniswap v2, v3 or v4 pool on X Layer, with charts and a swap ticket. Coins launched here have no extra fee; other tokens cost 0.5% |

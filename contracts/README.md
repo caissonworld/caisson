@@ -17,7 +17,7 @@ Addresses: [`deployments/196.json`](deployments/196.json).
 
 ## Who can change what
 
-| | Launcher owner | Coin creator | Nobody |
+| Action | Launcher owner | Coin creator | Nobody |
 | --- | :---: | :---: | :---: |
 | Open or close a pair, set opening amounts for new launches | ✓ | | |
 | Pause new launches | ✓ | | |
@@ -47,7 +47,7 @@ forge test --no-match-path "test/fork/*"
 XLAYER_RPC=https://rpc.xlayer.tech forge test --match-path "test/fork/*"    # on a fork of mainnet
 ```
 
-`npm run deploy:check` in the root folder compares this build with mainnet.
+`npm ci && npm run deploy:check` in the root folder compares this build with mainnet and simulates launches. It only reads.
 
 ## Deploy
 

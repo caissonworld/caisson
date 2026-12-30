@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { Hex } from "viem";
 import { useApi, useNow } from "@/lib/app/api";
 import { erc20Abi, hookAbi } from "@/lib/app/chain";
-import { ago, bps, clock, compact, dateTime, isNative, price, quoteAmount, quoteDecimals, tokens, units, usd } from "@/lib/app/format";
+import { ago, bps, clock, compact, dateTime, price, quoteAmount, quoteDecimals, quoteUsdOf, tokens, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
 import type { Candle, CoinDetail, Holder, ScanResult, Stats, Trade } from "@/lib/app/types";
 import { BoostModal } from "../Boost";
 import { Chart, toBars, type Bar } from "../Chart";
 import { Chips } from "../coin";
 import { Ic } from "../icons";
+import { OfficialTick, StandingNotice } from "../Official";
 import { ScanChecks } from "../ScanView";
 import { Ticket } from "../Ticket";
 import { Addr, Avatar, Btn, Change, Copy, Empty, Flash, Jazz, Modal, Progress, QuoteLogo, Sk, Tabs, Tip } from "../ui";
@@ -55,7 +56,7 @@ function Earnings({ detail, okbUsd }: { detail: CoinDetail; okbUsd: number }) {
   const { address, d, pub, openModal } = useWallet();
   const c = detail.coin;
   const tx = useTx();
-  const k = isNative(c.quote) ? okbUsd : 1;
+  const k = quoteUsdOf(c, okbUsd);
   const dec = quoteDecimals(c.quote);
   const isCreator = !!address && address.toLowerCase() === c.creator.toLowerCase();
   // read straight from the coin for this wallet (the holders list only carries the 50 largest)
@@ -109,7 +110,7 @@ function TradesTab({ c, okbUsd }: { c: CoinDetail["coin"]; okbUsd: number }) {
   const t = useT();
   const now = useNow(1);
   const { data } = useApi<Trade[]>(`/coins/${c.address}/trades?limit=60`, 5000);
-  const k = isNative(c.quote) ? okbUsd : 1;
+  const k = quoteUsdOf(c, okbUsd);
   if (!data) return <Sk h={240} r={16} />;
   if (data.length === 0) return <Empty icon="candles" title={t("No trades yet")}>{t("Be the first to trade this coin.")}</Empty>;
   return (
@@ -178,7 +179,7 @@ function AboutTab({ detail, okbUsd }: { detail: CoinDetail; okbUsd: number }) {
   const t = useT();
   const { d } = useWallet();
   const c = detail.coin;
-  const k = isNative(c.quote) ? okbUsd : 1;
+  const k = quoteUsdOf(c, okbUsd);
   const dec = quoteDecimals(c.quote);
   const row = (label: string, value: React.ReactNode) => <div className="a-addr"><span>{label}</span><b className="a-mono" style={{ fontWeight: 540 }}>{value}</b></div>;
   return (
@@ -225,7 +226,7 @@ export function CoinPage({ address }: { address: Hex }) {
   const { data: candles } = useApi<Candle[]>(`/coins/${address}/candles?tf=${tf}&n=400`, 5000);
   const okbUsd = stats?.okbUsd ?? 0;
   const c = detail?.coin;
-  const k = c ? (isNative(c.quote) ? okbUsd : 1) : 0;
+  const k = c ? quoteUsdOf(c, okbUsd) : 0;
   const unit = c ? k / 10 ** quoteDecimals(c.quote) : 0; // USD per raw quote unit
   const bars = useMemo(() => (candles && unit ? toBars(candles, unit, mcap, unit) : []), [candles, unit, mcap]);
 
@@ -251,6 +252,7 @@ export function CoinPage({ address }: { address: Hex }) {
         <div style={{ minWidth: 0 }}>
           <div className="a-row" style={{ gap: 10, flexWrap: "wrap" }}>
             <h1>{c.name}</h1>
+            <OfficialTick c={c} />
             <span className="a-mono a-mute" style={{ fontSize: 15 }}>${c.symbol}</span>
             <Chips c={c} now={now} max={5} />
           </div>
@@ -274,6 +276,7 @@ export function CoinPage({ address }: { address: Hex }) {
           <div><dt>{t("Holders")}</dt><dd>{compact(c.holders)}</dd></div>
         </dl>
       </header>
+      <StandingNotice c={c} />
 
       <div className="a-coin">
         <div className="a-stack">

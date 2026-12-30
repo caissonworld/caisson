@@ -5,7 +5,7 @@
 <h1 align="center">CAISSON</h1>
 
 <p align="center">
-  Launch a coin on X Layer in one confirmation. The trade tax is paid to the creator in OKB or USDC.
+  Launch a coin on X Layer in one confirmation. Every trade pays the creator.
   <br />
   <a href="https://caisson.world"><b>caisson.world</b></a> · <a href="https://caisson.world/app">Open the app</a> · <a href="https://x.com/caissonone">X</a>
 </p>
@@ -14,7 +14,7 @@
 
 CAISSON is a coin launchpad and trading app on [X Layer](https://www.okx.com/xlayer) (chain 196, gas in OKB).
 Every coin goes straight onto a Uniswap v4 pool with its liquidity locked forever. A small trade tax, set by the
-creator and fixed at launch, is collected by a Uniswap v4 hook in OKB or USDC and split between the creator, the
+creator and fixed at launch, is collected by a Uniswap v4 hook in the asset the coin is priced in and split between the creator, the
 holders (dividend coins), buyback-and-burn and the platform.
 
 ## What is in the app
@@ -31,11 +31,18 @@ holders (dividend coins), buyback-and-burn and the platform.
 
 ## Launch terms
 
-- Pair in **OKB** or **USDC**, starting market cap $3K or $5K.
-- Trade tax **1–5%**, chosen by the creator and fixed forever at launch. Paid in OKB/USDC, never in the coin.
+- Pair in **OKB**, **USDC** or a **tokenised stock**, starting market cap $3K or $5K.
+- Stock pairs: NVIDIA, SpaceX, Tesla, Apple, Microsoft, Meta, GameStop, S&P 500, Nasdaq 100, Tencent, Xiaomi and Pop
+  Mart (wrapped xStocks). Buyers can still pay with OKB: one transaction swaps it into the stock token and buys the coin.
+  Stock tokens are issued by a third party, not by CAISSON; the issuer decides who may hold them and can pause or freeze
+  them. [`shared/quotes.ts`](shared/quotes.ts) has the token and pool addresses; the launcher contract decides which
+  pairs are open.
+- Trade tax **1–5%**, chosen by the creator and fixed forever at launch. Paid in the asset the
+  coin is priced in, never in the coin.
 - **Dividend coins** share part of the tax with holders.
 - **Anti-sniper switch** (creator's choice): for the first 2 minutes one transaction can buy at most 1% of supply.
-- Creator first buy, tax-free: up to 1 OKB ($3K start) or 1.8 OKB ($5K start).
+- Creator first buy, tax-free: up to 1 OKB ($3K start) or 1.8 OKB ($5K start), or about $85 / $153 in USDC or
+  a stock token.
 - Platform share starts at **0%**. It can never exceed 20% of the tax, increases take effect 48 hours after they are
   sent on chain, and a coin keeps the share it launched with.
 

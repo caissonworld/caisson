@@ -9,13 +9,14 @@ import type { Coin, MarketList, MarketRow } from "@/lib/app/types";
 import { coinHref } from "../coin";
 import { Ic } from "../icons";
 import { logoOf } from "../MarketTicket";
+import { CoinName, useLookalike } from "../Official";
 import { Avatar, Btn, Change, Empty, Flash, QuoteLogo, Sk, Spark, Tabs } from "../ui";
 
 type Tab = "all" | "caisson" | "meme" | "stock" | "major";
 type Key = "price" | "h1" | "h24" | "vol" | "liq" | "mcap" | "trades" | "age";
 /** One line of the table: a CAISSON coin (from our indexer) or any other token (from the market server). */
 export type Line = {
-  key: string; href: string; name: string; symbol: string; image: string | null; tab: Exclude<Tab, "all">; caisson: boolean; listed: boolean; quote: string; via: string;
+  key: string; href: string; name: string; symbol: string; image: string | null; links?: Coin["links"]; tab: Exclude<Tab, "all">; caisson: boolean; listed: boolean; quote: string; via: string;
   price: number; h1: number | null; h24: number | null; vol: number; liq: number | null; mcap: number | null; buys: number; sells: number; created: number;
   /** 24 hours of prices, oldest first (empty while unknown). */
   spark: number[];
@@ -27,7 +28,7 @@ export const fromMarket = (r: MarketRow): Line => ({
   price: r.priceUsd, h1: r.change1h, h24: r.change24h, vol: r.volume24hUsd, liq: r.liquidityUsd, mcap: r.mcapUsd ?? r.fdvUsd, buys: r.buys24h, sells: r.sells24h, created: r.createdAt, spark: [],
 });
 const fromCoin = (c: Coin): Line => ({
-  key: c.address.toLowerCase(), href: coinHref(c.address), name: c.name, symbol: c.symbol, image: c.image, tab: "caisson", caisson: true, listed: false, quote: c.quoteSymbol, via: "v4",
+  key: c.address.toLowerCase(), href: coinHref(c.address), name: c.name, symbol: c.symbol, image: c.image, links: c.links, tab: "caisson", caisson: true, listed: false, quote: c.quoteSymbol, via: "v4",
   price: c.priceUsd, h1: null, h24: c.change24h, vol: c.volume24hUsd, liq: null, mcap: c.mcapUsd, buys: c.buys, sells: c.sells, created: Number(c.createdAt), spark: c.spark,
 });
 
@@ -93,16 +94,18 @@ export function Markets() {
   }, [all, tab, q, small, sort]);
   const hiddenSmall = small ? 0 : all.filter((x) => (tab === "all" || x.tab === tab) && !x.caisson && x.liq !== null && x.liq < 1000).length;
 
+  const lookalike = useLookalike();
   const movers = useMemo(() => {
-    const deep = all.filter((x) => !x.caisson && x.tab === "meme" && (x.liq ?? 0) >= 5000);
+    const fair = all.filter((x) => !lookalike({ address: x.key, name: x.name, symbol: x.symbol, links: x.links }));
+    const deep = fair.filter((x) => !x.caisson && x.tab === "meme" && (x.liq ?? 0) >= 5000);
     const top = (arr: Line[], f: (x: Line) => number) => [...arr].sort((a, b) => f(b) - f(a))[0];
     return [
       { label: t("Top gainer, 24h"), x: top(deep, (x) => x.h24 ?? -1e9) },
       { label: t("Most traded, 24h"), x: top(deep, (x) => x.vol) },
-      { label: t("New pair"), x: top(all.filter((x) => !x.caisson && x.tab === "meme" && (x.liq ?? 0) >= 1000), (x) => x.created) },
-      { label: t("Hot on CAISSON"), x: top(all.filter((x) => x.caisson), (x) => x.vol) },
+      { label: t("New pair"), x: top(fair.filter((x) => !x.caisson && x.tab === "meme" && (x.liq ?? 0) >= 1000), (x) => x.created) },
+      { label: t("Hot on CAISSON"), x: top(fair.filter((x) => x.caisson), (x) => x.vol) },
     ];
-  }, [all, t]);
+  }, [all, t, lookalike]);
   const volume = useMemo(() => (list?.tokens ?? []).filter((r) => r.kind !== "major").reduce((n, r) => n + r.volume24hUsd, 0), [list]);
 
   const Th = ({ k, children }: { k: Key; children: string }) => (
@@ -118,7 +121,7 @@ export function Markets() {
       <div className="a-pagehead">
         <div>
           <h1 className="a-h1">{t("Trade")}</h1>
-          <p className="a-sub">{t("Every token on X Layer in one place. Coins launched here have no CAISSON fee; everything else costs 0.5%.")}</p>
+          <p className="a-sub">{t("Every token on X Layer in one place. Coins launched here have no fee on top of their own tax; everything else costs 0.5%.")}</p>
         </div>
         <span className="a-inwrap" style={{ width: "min(100%,340px)" }}>
           <span className="a-pre"><Ic n="search" /></span>
@@ -132,7 +135,7 @@ export function Markets() {
             <Avatar src={m.x.image} size={44} />
             <div className="a-grow">
               <small style={{ fontFamily: "var(--sans)" }}>{m.label}</small>
-              <b className="a-trunc" style={{ display: "block" }}>{m.x.name}</b>
+              <CoinName c={{ address: m.x.key, name: m.x.name }} />
             </div>
             <div className="a-timer"><div>{usd(m.x.mcap)}</div>{pctOrDash(m.x.h24)}</div>
           </Link>
@@ -186,10 +189,10 @@ export function Markets() {
                       <span className="a-rank">{i + 1}</span>
                       <Avatar src={x.image} size={34} />
                       <span className="a-cellname">
-                        <b className="a-trunc" style={{ maxWidth: 190, display: "block" }}>{x.name}</b>
+                        <CoinName c={{ address: x.key, name: x.name }} max={190} />
                         <small className="a-row" style={{ gap: 4 }}>
                           {x.quote === "OKB" || x.quote === "USDC" ? <QuoteLogo symbol={x.quote} /> : null}<span className="a-trunc" style={{ maxWidth: 110 }}>{x.caisson ? "$" : ""}{x.symbol}</span>
-                          {x.caisson ? <span className="a-pill" data-tone="lime" style={{ height: 16, padding: "0 5px", fontSize: 10 }}>CAISSON</span> : x.tab === "stock" ? <span className="a-pill" style={{ height: 16, padding: "0 5px", fontSize: 10 }}>{t("Stock")}</span> : null}
+                          {x.caisson && !lookalike({ address: x.key, name: x.name, symbol: x.symbol, links: x.links }) ? <span className="a-pill" data-tone="lime" style={{ height: 16, padding: "0 5px", fontSize: 10 }}>CAISSON</span> : x.tab === "stock" ? <span className="a-pill" style={{ height: 16, padding: "0 5px", fontSize: 10 }}>{t("Stock")}</span> : null}
                         </small>
                       </span>
                       <Spark data={x.spark} up={(x.h24 ?? (x.spark.length > 1 ? x.spark.at(-1)! - x.spark[0]! : 0)) >= 0} calm={0.012} fill />

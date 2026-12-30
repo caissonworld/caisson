@@ -6,6 +6,7 @@ import { api, useApi } from "@/lib/app/api";
 import { erc20Abi, launcherAbi, NATIVE } from "@/lib/app/chain";
 import { amount as fmtAmount, bps, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
+import { STOCK_QUOTES, stockQuote } from "@/lib/app/quotes";
 import type { Stats, Terms } from "@/lib/app/types";
 import { Ic } from "../icons";
 import { toast } from "../toast";
@@ -56,7 +57,7 @@ export function Launch() {
   const [dividend, setDividend] = useState(false);
   const [holderPct, setHolderPct] = useState(50);
   const [burnPct, setBurnPct] = useState(0);
-  const [usdc, setUsdc] = useState(false);
+  const [pair, setPair] = useState("okb"); // "okb", "usdc", or the address of a stock token
   const [tier, setTier] = useState<0 | 1>(0);
   const [tax, setTax] = useState(3);
   const [antiSnipe, setAntiSnipe] = useState(true);
@@ -75,12 +76,20 @@ export function Launch() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const quote = usdc ? d.usdc : NATIVE;
-  const sym = usdc ? "USDC" : "OKB";
+  const usdc = pair === "usdc";
+  const stock = stockQuote(pair);
+  const quote = stock ? (stock.address as Hex) : usdc ? d.usdc : NATIVE;
+  const erc20 = quote !== NATIVE;
+  const sym = stock ? stock.symbol : usdc ? "USDC" : "OKB";
   const dec = usdc ? 6 : 18;
   const okb = stats?.okbUsd ?? 0;
-  const k = usdc ? 1 : okb;
   const cfg = terms?.quotes.find((q) => q.quote.toLowerCase() === quote.toLowerCase());
+  const k = stock ? (cfg?.usd ?? 0) : usdc ? 1 : okb;
+  // stock pairs the launcher allows right now, with their live prices (none allowed = the choice is not shown)
+  const stocks = STOCK_QUOTES.flatMap((s) => {
+    const q = terms?.quotes.find((x) => x.quote.toLowerCase() === s.address && x.enabled);
+    return q ? [{ ...s, usd: q.usd ?? 0 }] : [];
+  });
   const mcaps = [units(cfg?.mcapLow, dec), units(cfg?.mcapHigh, dec)];
   const caps = [units(cfg?.firstBuyLow, dec), units(cfg?.firstBuyHigh, dec)];
   const mcap = mcaps[tier] ?? 0, cap = caps[tier] ?? 0;
@@ -138,15 +147,15 @@ export function Launch() {
       const cl = await w.signer();
       if (!cl) throw new Error(t("Connect a wallet"));
       const first = fb > 0 ? parseUnits(String(fb) as `${number}`, dec) : 0n;
-      if (usdc && first > 0n) {
-        const allowance = await pub.readContract({ abi: erc20Abi, address: d.usdc, functionName: "allowance", args: [address, d.launcher] });
+      if (erc20 && first > 0n) {
+        const allowance = await pub.readContract({ abi: erc20Abi, address: quote, functionName: "allowance", args: [address, d.launcher] });
         if (allowance < first) {
-          const h = await cl.writeContract({ account: cl.account!, chain: xlayer, abi: erc20Abi, address: d.usdc, functionName: "approve", args: [d.launcher, first] });
+          const h = await cl.writeContract({ account: cl.account!, chain: xlayer, abi: erc20Abi, address: quote, functionName: "approve", args: [d.launcher, first] });
           await pub.waitForTransactionReceipt({ hash: h, pollingInterval: 700 });
         }
       }
       const args = [{ name: name.trim(), symbol: symbol.trim(), metadataURI: meta.uri, quote, tier, taxBps: tax * 100, dividend, holderBps: dividend ? holderPct * 100 : 0, burnBps: dividend ? burnPct * 100 : 0, antiSnipe, firstBuy: first }] as const;
-      const value = usdc ? 0n : first;
+      const value = erc20 ? 0n : first;
       await pub.simulateContract({ account: cl.account!, abi: launcherAbi, address: d.launcher, functionName: "launch", args, value });
       const hash = await cl.writeContract({ account: cl.account!, chain: xlayer, abi: launcherAbi, address: d.launcher, functionName: "launch", args, value });
       setStep(2, "done");
@@ -168,7 +177,7 @@ export function Launch() {
   const stepText = [
     [t("Upload the image"), t("Stored by CAISSON, addressed by its content")],
     [t("Save the details"), t("Name, ticker and links, fixed once launched")],
-    [t("Confirm in your wallet"), usdc && fb > 0 ? t("Approve USDC, then launch") : t("One transaction, gas only")],
+    [t("Confirm in your wallet"), erc20 && fb > 0 ? t("Approve {q}, then launch", { q: sym }) : t("One transaction, gas only")],
     [t("Your coin goes live"), t("In a locked Uniswap v4 pool on X Layer")],
   ];
 
@@ -241,7 +250,7 @@ export function Launch() {
             <div className="a-opts">
               <button type="button" className="a-opt" aria-pressed={!dividend} onClick={() => setDividend(false)}>
                 <b><Ic n="user" />{t("Standard coin")}</b>
-                <span>{t("The whole trade tax is paid to you, the creator.")}</span>
+                <span>{platform > 0 ? t("{p} of the trade tax is paid to you, the creator.", { p: `${rest}%` }) : t("The whole trade tax is paid to you, the creator.")}</span>
               </button>
               <button type="button" className="a-opt" aria-pressed={dividend} onClick={() => setDividend(true)}>
                 <b><Ic n="gift" />{t("Dividend coin")}</b>
@@ -285,14 +294,31 @@ export function Launch() {
             <div className="a-fs-head"><h2 className="a-h2">{t("The market")}</h2></div>
             <div className="a-field">
               <span className="a-label">{t("Priced in")}</span>
-              <div className="a-opts">
-                <button type="button" className="a-opt" aria-pressed={!usdc} onClick={() => { setUsdc(false); setFirstBuy(""); }}>
+              <div className="a-opts" data-n3={stocks.length ? "" : undefined}>
+                <button type="button" className="a-opt" aria-pressed={pair === "okb"} onClick={() => { setPair("okb"); setFirstBuy(""); }}>
                   <b><QuoteLogo symbol="OKB" />OKB</b><span>{t("X Layer's own coin. Buyers need nothing else.")}</span>
                 </button>
-                <button type="button" className="a-opt" aria-pressed={usdc} onClick={() => { setUsdc(true); setFirstBuy(""); }}>
+                <button type="button" className="a-opt" aria-pressed={usdc} onClick={() => { setPair("usdc"); setFirstBuy(""); }}>
                   <b><QuoteLogo symbol="USDC" />USDC</b><span>{t("A dollar price. You and holders are paid in USDC.")}</span>
                 </button>
+                {stocks.length ? (
+                  <button type="button" className="a-opt" aria-pressed={!!stock} onClick={() => { if (!stock) { setPair(stocks[0]!.address); setFirstBuy(""); } }}>
+                    <b><span className="a-qstack">{stocks.slice(0, 3).map((s) => <QuoteLogo key={s.address} symbol={s.symbol} />)}</span>{t("A stock")}</b><span>{t("Pair your coin with a tokenised stock. You and holders are paid in it.")}</span>
+                  </button>
+                ) : null}
               </div>
+              {stock ? (
+                <>
+                  <div className="a-stocks" role="group" aria-label={t("A stock")}>
+                    {stocks.map((s) => (
+                      <button key={s.address} type="button" aria-pressed={stock.address === s.address} onClick={() => { setPair(s.address); setFirstBuy(""); }}>
+                        <QuoteLogo symbol={s.symbol} /><b>{s.name}</b><small className="a-mono">{s.usd ? usd(s.usd, { compact: false }) : s.symbol}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="a-hint">{t("Buyers can still pay with OKB: it is swapped into {q} on the way in. {q} is a token issued by a third party, not by CAISSON; its issuer decides who may hold it and can pause or freeze it.", { q: stock.symbol })}</p>
+                </>
+              ) : null}
             </div>
             <div className="a-field">
               <span className="a-label">{t("Opening market cap")}<Tip text={t("The price your coin starts at, for the whole 1,000,000,000 supply. A lower start means early buyers move the price more.")} /></span>

@@ -1,9 +1,9 @@
 // Number and time formatting shared by every app screen.
-import { NATIVE } from "./chain";
+import { isNative, quoteDecimals, quoteSymbol } from "./quotes";
 
-export const isNative = (quote: string) => quote.toLowerCase() === NATIVE;
-export const quoteDecimals = (quote: string) => (isNative(quote) ? 18 : 6);
-export const quoteSymbol = (quote: string) => (isNative(quote) ? "OKB" : "USDC");
+export { isNative, quoteDecimals, quoteSymbol };
+/** Dollars per whole unit of a coin's pair asset: the API sends it with every coin; OKB and USDC also work without. */
+export const quoteUsdOf = (c: { quote: string; quoteUsd?: number }, okbUsd: number) => c.quoteUsd ?? (isNative(c.quote) ? okbUsd : 1);
 
 /** Raw integer string -> number of whole units (display only; never used for amounts sent on chain). */
 export function units(raw: string | bigint | null | undefined, decimals: number): number {
@@ -59,7 +59,7 @@ export function compact(n: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-/** A quote amount: 1.25 OKB, 0.0031 OKB, 42.50 USDC. */
+/** A quote amount: 1.25 OKB, 0.0031 OKB, 42.50 USDC, 0.35 wNVDAx. */
 export function amount(n: number, symbol?: string): string {
   const a = Math.abs(n);
   const s = a === 0 ? "0" : a >= 1000 ? compact(n) : a >= 1 ? n.toFixed(2) : a >= 0.001 ? n.toFixed(4) : n.toPrecision(2);

@@ -67,6 +67,13 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   </div>
 
   <div class="card">
+    <h2>Pasangan saham</h2>
+    <p class="note">Koin baru bisa dipasangkan dengan token saham ini. Nilainya selalu sama dalam dolar (market cap awal $3.000 / $5.000, batas beli pertama $85 / $153); jumlah tokennya dihitung dari harga saham saat tombol ditekan. Tekan "Perbarui" lagi bila harga saham sudah bergeser lebih dari sekitar 10%. Hanya untuk launch baru.</p>
+    <div class="row"><button data-act="stocksOn">Aktifkan semua yang belum aktif</button><span class="note">Dompet meminta satu tanda tangan per saham. Berhenti sendiri bila satu dibatalkan.</span></div>
+    <div id="stocks"></div>
+  </div>
+
+  <div class="card">
     <h2>Harga Boost (OKB)</h2>
     <div class="row">1 jam <input type="number" id="p0" step="0.01"> · 6 jam <input type="number" id="p1" step="0.01"> · 24 jam <input type="number" id="p2" step="0.01"></div>
     <div class="row"><button data-act="plans">Simpan harga (3 transaksi)</button><span class="note">Isi 0 untuk mematikan satu paket.</span></div>
@@ -121,6 +128,13 @@ async function load() {
     ['Bagian CAISSON belum ditarik', okb(s.platformFees.okb) + ' OKB · ' + (Number(s.platformFees.usdc) / 1e6).toFixed(2) + ' USDC'],
   ];
   $('state').innerHTML = kv.map(([k, v]) => '<div>' + k + '</div><div><code>' + v + '</code></div>').join('');
+  $('stocks').innerHTML = (s.stocks || []).map((x) => {
+    const now = x.usd ? '$' + x.usd.toFixed(2) : 'harga belum terbaca';
+    const set = x.enabled ? 'AKTIF, market cap awal ' + okb(x.mcapLow) + ' / ' + okb(x.mcapHigh) + ' ' + x.symbol + ' (sekarang senilai $' + Math.round(Number(BigInt(x.mcapLow)) / 1e18 * x.usd).toLocaleString('id-ID') + ' / $' + Math.round(Number(BigInt(x.mcapHigh)) / 1e18 * x.usd).toLocaleString('id-ID') + ')' : 'belum aktif';
+    const fee = BigInt(x.platformFees) > 0n ? ' <button class="ghost" data-stock="' + x.address + '" data-do="claim">Tarik ' + okb(x.platformFees) + ' ' + x.symbol + '</button>' : '';
+    return '<div class="row"><b>' + x.name + '</b> <code>' + x.symbol + '</code> ' + now + ' · ' + set + '</div><div class="row"><button data-stock="' + x.address + '" data-do="on">' + (x.enabled ? 'Perbarui ke harga sekarang' : 'Aktifkan') + '</button>' + (x.enabled ? '<button class="ghost" data-stock="' + x.address + '" data-do="off">Matikan</button>' : '') + fee + '</div>';
+  }).join('');
+  document.querySelectorAll('button[data-stock]').forEach((b) => b.onclick = () => b.dataset.do === 'claim' ? send('claimPlatformFees', [b.dataset.stock]) : send('setQuoteStock', [b.dataset.stock, b.dataset.do === 'on']));
   $('mLow').value = Number(BigInt(s.okb.mcapLow)) / 1e18; $('mHigh').value = Number(BigInt(s.okb.mcapHigh)) / 1e18;
   $('bLow').value = Number(BigInt(s.okb.firstBuyLow)) / 1e18; $('bHigh').value = Number(BigInt(s.okb.firstBuyHigh)) / 1e18;
   s.plans.forEach((p, i) => { $('p' + i).value = Number(BigInt(p.price)) / 1e18; });
@@ -150,15 +164,16 @@ $('connect').onclick = async () => {
 };
 
 async function send(action, args) {
-  if (!account) { log('Sambungkan dompet dulu.'); return; }
+  if (!account) { log('Sambungkan dompet dulu.'); return false; }
   const r = await fetch('/admin/tx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, args }) });
   const tx = await r.json();
-  if (!r.ok) { log('Ditolak: ' + tx.error); return; }
+  if (!r.ok) { log('Ditolak: ' + tx.error); return false; }
   try {
     const hash = await eth().request({ method: 'eth_sendTransaction', params: [{ from: account, to: tx.to, data: tx.data, value: '0x0' }] });
     log(tx.label + ' dikirim: ' + hash);
     setTimeout(load, 4000);
-  } catch (e) { log(tx.label + ' dibatalkan atau gagal: ' + (e.message || e)); }
+    return true;
+  } catch (e) { log(tx.label + ' dibatalkan atau gagal: ' + (e.message || e)); return false; }
 }
 
 document.querySelectorAll('button[data-act]').forEach((b) => b.onclick = async () => {
@@ -168,6 +183,7 @@ document.querySelectorAll('button[data-act]').forEach((b) => b.onclick = async (
   if (a === 'pause') return send('setLaunchesPaused', [true]);
   if (a === 'unpause') return send('setLaunchesPaused', [false]);
   if (a === 'quoteOkb') return send('setQuoteOkb', [$('mLow').value, $('mHigh').value, $('bLow').value, $('bHigh').value]);
+  if (a === 'stocksOn') { for (const x of state.stocks.filter((x) => !x.enabled)) if (!(await send('setQuoteStock', [x.address, true]))) return; return; }
   if (a === 'plans') { for (const i of [0, 1, 2]) await send('setPlan', [i, $('p' + i).value]); return; }
   if (a === 'keeper') return send('setKeeper', [$('keeper').value.trim()]);
   if (a === 'treasury') return send('setTreasury', [$('treasury').value.trim()]);

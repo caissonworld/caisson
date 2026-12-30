@@ -10,6 +10,7 @@ import type { MarketBar, MarketRow, MarketTrade } from "@/lib/app/types";
 import { Chart, type Bar } from "../Chart";
 import { coinHref } from "../coin";
 import { Ic } from "../icons";
+import { OfficialBadge, StandingNotice } from "../Official";
 import { MarketTicket, logoOf } from "../MarketTicket";
 import { Addr, Avatar, Btn, Copy, Empty, Flash, Jazz, Modal, Sk, Tabs, Tip } from "../ui";
 import { ScanTab, TFS } from "./CoinPage";
@@ -114,6 +115,7 @@ export function TokenPage({ address }: { address: Hex }) {
             <h1>{r.name}</h1>
             {r.symbol !== r.name ? <span className="a-mono a-mute" style={{ fontSize: 15 }}>{r.symbol}</span> : null}
             {kind ? <span className="a-pill">{kind}</span> : null}
+            <OfficialBadge c={r} />
             {r.listed ? <span className="a-pill" data-tone="up"><Ic n="check" />{t("Listed on CoinGecko")}</span> : null}
           </div>
           <div className="a-coinhead-meta">
@@ -131,6 +133,7 @@ export function TokenPage({ address }: { address: Hex }) {
           <div><dt>{t("Liquidity")}</dt><dd>{usd(r.liquidityUsd)}</dd></div>
         </dl>
       </header>
+      <StandingNotice c={r} />
 
       <div className="a-coin">
         <div className="a-stack">
@@ -169,7 +172,7 @@ export function TokenPage({ address }: { address: Hex }) {
             </div></div>
           ) : null}
           {r.kind === "major" ? null : <div className="a-panel"><div className="a-panel-body" style={{ paddingTop: 14, display: "grid", gap: 6 }}>
-            <b style={{ fontWeight: 620 }}>{t("This token was not launched on CAISSON")}<Tip text={t("Coins launched here have locked liquidity, a fixed tax and no CAISSON fee. This one follows its own contract.")} /></b>
+            <b style={{ fontWeight: 620 }}>{t("This token was not launched on CAISSON")}<Tip text={t("Coins launched here have locked liquidity, a fixed tax and no fee on top of it. This one follows its own contract.")} /></b>
             <p className="a-hint">{r.listed ? t("It is listed on CoinGecko under this exact address.") : t("Anyone can create a token with any name. Check the address, and open the Scan tab before you buy.")}</p>
           </div></div>}
         </aside>

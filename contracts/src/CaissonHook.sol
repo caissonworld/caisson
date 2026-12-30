@@ -37,7 +37,7 @@ interface ICaissonDividend {
 ///         can buy at most 1% of the supply from the pool.
 /// @dev The tax is minted to the hook as ERC-6909 claims inside the PoolManager (no token transfer during the
 ///      swap, so a swap can never fail on the tax) and redeemed when someone claims. Return-delta mechanics as in
-///      an earlier hook: when the quote is the specified side the tax comes off in beforeSwap, otherwise in
+///      a flat-tax hook: when the quote is the specified side the tax comes off in beforeSwap, otherwise in
 ///      afterSwap. Only the launcher can create pools with this hook; its own first-buy swap is tax free.
 contract CaissonHook is IHooks, IUnlockCallback {
     using PoolIdLibrary for PoolKey;

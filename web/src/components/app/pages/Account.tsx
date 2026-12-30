@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Hex } from "viem";
 import { api, refresh, useApi, useNow } from "@/lib/app/api";
 import { hookAbi } from "@/lib/app/chain";
-import { ago, compact, dateTime, quoteAmount, quoteDecimals, tokens, units, usd } from "@/lib/app/format";
+import { ago, compact, dateTime, quoteAmount, quoteDecimals, quoteUsdOf, tokens, units, usd } from "@/lib/app/format";
 import { plural, useT } from "@/lib/app/i18n";
 import { cleanLinks, cleanText, profileMessage } from "@/lib/app/profile";
 import type { Claim, Coin, CreatorView, Portfolio as PortfolioData, Trade } from "@/lib/app/types";
 import { BoostModal } from "../Boost";
 import { coinHref } from "../coin";
+import { CoinName } from "../Official";
 import { Ic } from "../icons";
 import { toast } from "../toast";
 import { Addr, Avatar, Btn, Change, CountUp, Empty, Modal, QuoteLogo, Sk, Tabs } from "../ui";
@@ -190,7 +191,7 @@ export function Creators() {
           icon="user"
           title={t("Connect the wallet you launched with")}
           points={[
-            ["coins", t("Claim whenever you like"), t("Your share of the trade tax builds up in OKB or USDC and is yours to claim at any time.")],
+            ["coins", t("Claim whenever you like"), t("Your share of the trade tax builds up in the asset your coin is priced in and is yours to claim at any time.")],
             ["edit", t("Edit links and description"), t("Sign a message to update them. The name, ticker and terms stay fixed.")],
             ["share", t("Share and boost"), t("Make a card for X in one click, or put your coin in a spotlight slot.")],
           ]}
@@ -218,7 +219,7 @@ export function Creators() {
                       <td>
                         <Link href={coinHref(c.address)} className="a-cellcoin">
                           <Avatar src={c.image} size={38} />
-                          <span><b>{c.name}</b><small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={c.quoteSymbol} />${c.symbol} · {now ? ago(c.createdAt, now) : ""}</small></span>
+                          <span><CoinName c={c} /><small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={c.quoteSymbol} />${c.symbol} · {now ? ago(c.createdAt, now) : ""}</small></span>
                         </Link>
                       </td>
                       <td>{usd(c.mcapUsd)}</td>
@@ -287,7 +288,7 @@ export function Portfolio() {
           title={t("Connect a wallet to see your coins")}
           points={[
             ["wallet", t("Your coins, valued live"), t("Balances are read from X Layer and priced from each coin's own pool.")],
-            ["gift", t("Dividends in one place"), t("Dividend coins pay holders in OKB or USDC. Claim each one here.")],
+            ["gift", t("Dividends in one place"), t("Dividend coins pay holders in the asset the coin is priced in. Claim each one here.")],
             ["clock", t("Your history"), t("Every buy, sell and claim you made on CAISSON.")],
           ]}
         />
@@ -311,12 +312,12 @@ export function Portfolio() {
                     const owed = p.dividendOwed ? BigInt(p.dividendOwed) : 0n;
                     return (
                       <tr key={p.coin.address}>
-                        <td><Link href={coinHref(p.coin.address)} className="a-cellcoin"><Avatar src={p.coin.image} size={38} /><span><b>{p.coin.name}</b><small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={p.coin.quoteSymbol} />${p.coin.symbol}</small></span></Link></td>
+                        <td><Link href={coinHref(p.coin.address)} className="a-cellcoin"><Avatar src={p.coin.image} size={38} /><span><CoinName c={p.coin} /><small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={p.coin.quoteSymbol} />${p.coin.symbol}</small></span></Link></td>
                         <td>{tokens(p.balance)}</td>
                         <td><b>{usd(p.valueUsd)}</b><div className="a-mute" style={{ fontSize: 11.5 }}>{quoteAmount(p.value, p.coin.quote)}</div></td>
                         <td><Change value={p.coin.change24h} /></td>
                         <td>{(units(p.balance, 18) / 1e7).toFixed(3)}%</td>
-                        <td>{p.coin.dividend ? <>{quoteAmount(owed, p.coin.quote)}<div className="a-mute" style={{ fontSize: 11.5 }}>{usd(units(owed, quoteDecimals(p.coin.quote)) * (p.coin.quoteSymbol === "OKB" ? data.okbUsd : 1))}</div></> : <span className="a-mute">–</span>}</td>
+                        <td>{p.coin.dividend ? <>{quoteAmount(owed, p.coin.quote)}<div className="a-mute" style={{ fontSize: 11.5 }}>{usd(units(owed, quoteDecimals(p.coin.quote)) * quoteUsdOf(p.coin, data.okbUsd))}</div></> : <span className="a-mute">–</span>}</td>
                         <td>
                           <span className="a-row" style={{ justifyContent: "flex-end", gap: 6 }}>
                             {p.coin.dividend ? <ClaimBtn coin={p.coin} fn="claimDividends" amount={owed} label={t("Claim dividends")} kind="lime" /> : null}

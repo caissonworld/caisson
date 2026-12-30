@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { quoteLogo } from "@/lib/app/quotes";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { XL } from "@/lib/app/chain";
 import { short } from "@/lib/app/format";
@@ -287,7 +288,9 @@ export function Avatar({ src, size, alt = "" }: { src: string | null | undefined
 }
 
 export function QuoteLogo({ symbol }: { symbol: string }) {
-  return <img className="a-qlogo" src={symbol === "USDC" ? "/assets/logos/usdc.svg" : "/assets/logos/okb.png"} alt={symbol} />;
+  // a few stock tokens have no logo of their own yet: show their issuer's instead
+  const [missing, setMissing] = useState("");
+  return <img className="a-qlogo" src={missing === symbol ? "/assets/logos/xstocks.png" : quoteLogo(symbol)} alt={symbol} onError={() => setMissing(symbol)} />;
 }
 
 /** A small deterministic colour disc for a wallet address (not a logo, just a way to tell addresses apart). */

@@ -25,6 +25,7 @@ const SECTIONS = [
 export function Docs() {
   const t = useT();
   const { data: terms } = useApi<Terms>("/terms", 60000);
+  const stocks = (terms?.quotes ?? []).filter((q) => q.kind === "stock" && q.enabled).map((q) => q.name ?? q.symbol ?? "");
   const [here, setHere] = useState<string>("what");
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -72,13 +73,14 @@ export function Docs() {
             <h2>{t("Standard and dividend coins")}</h2>
             <ul>
               <li>{t("Standard coin: the trade tax is paid to the creator.")}</li>
-              <li>{t("Dividend coin: the creator picks a split between holders, a buyback that burns coins, and themselves. Holders are paid in OKB or USDC in proportion to what they hold, and claim whenever they like.")}</li>
+              <li>{t("Dividend coin: the creator picks a split between holders, a buyback that burns coins, and themselves. Holders are paid in the asset the coin is priced in, in proportion to what they hold, and claim whenever they like.")}</li>
             </ul>
+            {stocks.length > 0 && <p>{t("A coin is priced in OKB, USDC or a tokenised stock. Stocks open for new launches right now: {list}. A buyer can still pay with OKB: the trade swaps it into the stock token on the way in. Stock tokens are issued by a third party, not by CAISSON; the issuer decides who may hold them and can pause or freeze them.", { list: stocks.join(", ") })}</p>}
             <p>{t("The pool itself, the burn address and CAISSON's contracts never receive dividends: only wallets that hold the coin do.")}</p>
           </section>
           <section className="a-doc" id="tax">
             <h2>{t("The trade tax")}</h2>
-            <p>{t("Each coin has one tax, from 1% to 5%, the same on buys and sells. It is taken in the asset the coin is priced in (OKB or USDC), never in the coin itself, so the tax never sells coins into the chart. It cannot be changed after launch, by anyone.")}</p>
+            <p>{t("Each coin has one tax, from 1% to 5%, the same on buys and sells. It is taken in the asset the coin is priced in, never in the coin itself, so the tax never sells coins into the chart. It cannot be changed after launch, by anyone.")}</p>
             <div className="a-fig">
               <div className="a-split" style={{ height: 14 }}><i data-k="creator" style={{ flexGrow: 30 }} /><i data-k="holders" style={{ flexGrow: 50 }} /><i data-k="burn" style={{ flexGrow: 20 }} /></div>
               <span style={{ fontSize: 13.5 }}>{t("Example of a dividend coin: 50% to holders, 20% to buyback and burn, 30% to the creator.")}</span>

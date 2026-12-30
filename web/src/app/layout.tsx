@@ -21,7 +21,7 @@ const mono = localFont({ src: "./fonts/JetBrainsMono-var.ttf", weight: "100 800"
 
 const site = process.env.NEXT_PUBLIC_SITE_URL?.trim();
 const title = "CAISSON · Launch a coin on X Layer";
-const description = "Launch a coin on X Layer in one click. Every trade pays the creator in OKB or USDC. Rules are fixed at launch.";
+const description = "Launch a coin on X Layer in one click. Every trade pays the creator. Rules are fixed at launch.";
 
 export const metadata: Metadata = {
   ...(site ? { metadataBase: new URL(site) } : {}),

@@ -652,3 +652,15 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
   .fbase{justify-content:flex-start}
   .fbuilt{margin-right:0;width:100%}
 }
+/* ───────── the official coin: gold tick, and one line in both footers ───────── */
+.gold-check{flex:none;display:inline-block;vertical-align:-.16em}
+.of-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px;line-height:1.4}
+.of-line .of-who{display:inline-flex;align-items:center;gap:7px;font-weight:640}
+.of-line a{font-weight:600;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 36%,transparent);text-underline-offset:3px}
+.of-line button{display:inline-flex;align-items:center;gap:8px;min-height:32px;max-width:100%;padding:0;background:none;border:0;color:inherit;text-align:left;cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1)}
+.of-line button:active{transform:scale(.985)}
+.of-line code{font-family:var(--mono);font-size:12.5px;letter-spacing:-.03em;overflow-wrap:anywhere}
+.of-line button svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fcard .of-line{margin-top:clamp(40px,5vw,76px);padding:12px 0;border-block:1px solid rgba(236,221,211,.13);color:#F3EAE2}.of-line+.fbase{margin-top:22px}
+.a-foot .of-line{flex:1 0 100%;padding-bottom:12px;margin-bottom:4px;color:var(--a-ink);box-shadow:inset 0 -1px 0 var(--a-line)}
+@media (max-width:420px){.of-line code{font-size:11.4px}}

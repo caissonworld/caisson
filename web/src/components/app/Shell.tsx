@@ -14,6 +14,10 @@ import { coinHref } from "./coin";
 import { Ic } from "./icons";
 import { logoOf } from "./MarketTicket";
 import { Toaster } from "./toast";
+import { OfficialLine } from "../OfficialLine";
+import { GoldCheck } from "../GoldCheck";
+import { isOfficial } from "@/lib/app/official";
+import { OfficialBadge } from "./Official";
 import { Avatar, Btn, Change, Copy, Jazz, Menu, Modal } from "./ui";
 import { WalletProvider, useWallet } from "./wallet";
 
@@ -74,6 +78,7 @@ function Tape() {
     <Link key={k} href={coinHref(x.coin)} className="a-tape-item" tabIndex={k.startsWith("b") ? -1 : 0} aria-hidden={k.startsWith("b") || undefined}>
       <Avatar src={x.coinInfo.image} />
       <b>${x.coinInfo.symbol}</b>
+      {isOfficial(x.coinInfo.address) ? <GoldCheck size={13} /> : null}
       <i data-buy={x.isBuy || undefined} data-sell={!x.isBuy || undefined}>{x.isBuy ? t("Buy") : t("Sell")}</i>
       <span className="a-mono">{quoteAmount(x.quoteAmount, x.coinInfo.quote)}</span>
       <span className="a-mono">{short(x.trader, 4, 4)}</span>
@@ -174,7 +179,7 @@ function Command({ open, onClose }: { open: boolean; onClose: () => void }) {
         node: (
           <>
             <Avatar src={c.image} size={36} />
-            <span className="a-grow"><b>{c.name}</b> <span className="a-mono a-mute">${c.symbol}</span></span>
+            <span className="a-grow"><b>{c.name}</b> <span className="a-mono a-mute">${c.symbol}</span> <OfficialBadge c={c} /></span>
             <span className="a-mono">{usd(c.mcapUsd)}</span>
             <Change value={c.change24h} />
           </>
@@ -190,7 +195,7 @@ function Command({ open, onClose }: { open: boolean; onClose: () => void }) {
         node: (
           <>
             <Avatar src={logoOf(r)} size={36} />
-            <span className="a-grow a-trunc"><b>{r.name}</b> <span className="a-mono a-mute">{r.symbol} · {short(r.address)}</span></span>
+            <span className="a-grow a-trunc"><b>{r.name}</b> <span className="a-mono a-mute">{r.symbol} · {short(r.address)}</span> <OfficialBadge c={r} /></span>
             <span className="a-mono">{usd(r.mcapUsd ?? r.fdvUsd)}</span>
             {r.change24h === null ? null : <Change value={r.change24h} />}
           </>
@@ -313,6 +318,7 @@ function Foot({ d }: { d: Deployment }) {
   const t = useT();
   return (
     <footer className="a-foot">
+      <OfficialLine />
       <span>© 2026 CAISSON</span>
       <span className="a-row" style={{ gap: 6 }}><img src="/assets/logos/xlayer.png" alt="" width={14} height={14} style={{ borderRadius: 3 }} />{t("Built on X Layer")}</span>
       <span className="a-row" style={{ gap: 6 }}><img src="/assets/logos/uniswap.svg" alt="" width={14} height={14} />{t("Trades settle on Uniswap v4")}</span>

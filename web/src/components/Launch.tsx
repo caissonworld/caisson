@@ -2,6 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { Icon } from "./Icons";
 import { T, TH } from "./Lang";
+import { useStocksOpen } from "@/lib/stocks-open";
 
 type Trade = { at: number; buy: boolean; amt: string; who: string; fee: string; mcap: string; pct: string; hold: number };
 const TRADES: Trade[] = [
@@ -107,6 +108,11 @@ export function Launch() {
   return <LaunchMarkup root={root} />;
 }
 
+/** Its own component, so the answer from the launcher never re-renders the phone while it plays. */
+function PairWords() {
+  return <T k={useStocksOpen() ? "s2.c1s" : "s2.c1"} />;
+}
+
 function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
   return (
     <section className="slab launch" id="launch" ref={root}>
@@ -116,7 +122,7 @@ function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
           <p className="lede"><T k="s2.lede" /></p>
         </div>
         <ul className="touch rv" style={v(1)}>
-          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" /><span><T k="s2.c1" /></span></li>
+          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" /><span><PairWords /></span></li>
           <li data-chip="uni"><img className="g" src="/assets/logos/uniswap.svg" alt="" /><span><T k="s2.c2" /></span></li>
           <li data-chip="xl"><img src="/assets/logos/xlayer.png" alt="" /><span><T k="s2.c3" /></span></li>
         </ul>

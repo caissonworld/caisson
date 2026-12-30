@@ -3,6 +3,7 @@ import { balance, boost, boostPlan, claim, coin, setting, shareEvent, stats, tra
 import { parseAbi, parseEventLogs, type Log } from 'viem';
 import { caissonTokenAbi } from '../../shared/abi';
 import { getDeployment, networkName, NATIVE, XLAYER } from '../../shared/deployments';
+import { graduateAt } from '../../shared/quotes';
 import { openSqrtPrice, priceE18FromSqrt } from './v4price';
 
 const d = getDeployment(networkName());
@@ -12,11 +13,6 @@ const ZERO = 0n;
 const BPS = 10_000n;
 const E9 = 10n ** 9n;
 
-/** Graduation mark per quote: market cap in quote units (about $60K). OKB: 700 OKB, USDC: 60,000. */
-const GRADUATE_AT: Record<string, bigint> = {
-  [NATIVE]: 700n * 10n ** 18n,
-  [d.usdc.toLowerCase()]: 60_000n * 10n ** 6n,
-};
 
 const poolManagerAbi = parseAbi([
   'event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)',
@@ -231,7 +227,8 @@ ponder.on('CaissonHook:Swapped', async ({ event, context }) => {
     txHash: event.transaction.hash,
     firstBuy,
   });
-  const mark = GRADUATE_AT[row.quote];
+  // market cap in quote units that counts as graduated: about $60K (700 OKB, 60,000 USDC, a fixed number per stock)
+  const mark = graduateAt(row.quote);
   const graduates = row.graduatedAt === null && mark !== undefined && priceE18 / E9 >= mark;
   await context.db.update(coin, { address: token }).set((r) => ({
     priceE18,

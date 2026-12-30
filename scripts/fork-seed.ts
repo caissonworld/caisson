@@ -16,6 +16,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { boostAbi, erc20Abi, hookAbi, launcherAbi, NATIVE, permit2Abi, XL } from '../web/src/lib/app/chain';
 import { buildSwap, poolKeyOf } from '../web/src/lib/app/swap';
 import { profileMessage } from '../shared/profile';
+import { caissonLauncherAbi } from '../shared/abi';
+import { STOCK_QUOTES, stockUsdFromSqrt } from '../shared/quotes';
 
 const RPC = process.env.CAISSON_FORK_RPC || 'http://127.0.0.1:8546';
 const SERVER = process.env.CAISSON_SERVER_URL || 'http://localhost:5620';
@@ -126,8 +128,8 @@ async function metadata(body: Record<string, unknown>): Promise<string> {
 type Plan = {
   name: string; symbol: string; art: string | [[number, number, number], [number, number, number], number] | null;
   category: string; description: string; links: Record<string, string>;
-  creator: number; usdc: boolean; tier: 0 | 1; taxBps: number; dividend: boolean; holderBps: number; burnBps: number; antiSnipe: boolean;
-  firstBuy: number; // in quote units (OKB or USDC)
+  creator: number; usdc: boolean; /** pair with this stock token instead of OKB or USDC */ stock?: 'wNVDAx' | 'wSPCXx' | 'wTSLAx'; tier: 0 | 1; taxBps: number; dividend: boolean; holderBps: number; burnBps: number; antiSnipe: boolean;
+  firstBuy: number; // in quote units (OKB, USDC or the stock token)
   born: number; // 0..1 along the timeline
   trades: number; heat: number; // how many trades, and how buy-heavy (0.5 = flat)
   size: number; // typical trade size in quote units
@@ -141,6 +143,10 @@ const PLANS: Plan[] = [
   { name: 'Harbor Yield', symbol: 'HYLD', art: [[24, 60, 110], [200, 242, 76], 7], category: 'defi', description: 'A USDC dividend coin: holders are paid in dollars.', links: { website: 'https://harboryield.example' }, creator: 7, usdc: true, tier: 0, taxBps: 300, dividend: true, holderBps: 6000, burnBps: 1000, antiSnipe: false, firstBuy: 60, born: 0.68, trades: 18, heat: 0.58, size: 55 },
   { name: 'Plain Coin', symbol: 'PLAIN', art: null, category: 'other', description: '', links: {}, creator: 8, usdc: false, tier: 0, taxBps: 100, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: false, firstBuy: 0, born: 0.8, trades: 9, heat: 0.45, size: 0.25 },
   { name: 'Okami Run', symbol: 'OKAMI', art: [[238, 115, 40], [28, 22, 19], 11], category: 'meme', description: 'Launched this hour. Wolves run in packs.', links: { x: 'okamirun' }, creator: 9, usdc: false, tier: 0, taxBps: 200, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: true, firstBuy: 0.4, born: 0.955, trades: 11, heat: 0.8, size: 0.22 },
+  // paired with stock tokens (the owner allows them first, see enableStocks): sizes are in the stock token
+  { name: 'GPU Cat', symbol: 'GPUCAT', art: [[118, 185, 0], [18, 22, 16], 9], category: 'meme', description: 'Paired with NVIDIA. Every trade pays the creator in wNVDAx.', links: { x: 'gpucat_xl' }, creator: 2, usdc: false, stock: 'wNVDAx', tier: 0, taxBps: 300, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: true, firstBuy: 0.4, born: 0.3, trades: 30, heat: 0.72, size: 0.45 },
+  { name: 'Mars Dog', symbol: 'MARSDOG', art: [[214, 84, 46], [22, 18, 30], 6], category: 'meme', description: 'A dividend coin paired with SpaceX: holders are paid in wSPCXx.', links: { x: 'marsdog_xl', telegram: 'marsdog_xl' }, creator: 5, usdc: false, stock: 'wSPCXx', tier: 1, taxBps: 400, dividend: true, holderBps: 6000, burnBps: 1000, antiSnipe: false, firstBuy: 0.6, born: 0.62, trades: 24, heat: 0.68, size: 0.35 },
+  { name: 'Giga Frog', symbol: 'GIGA', art: [[232, 33, 39], [240, 240, 240], 8], category: 'meme', description: 'Paired with Tesla. Launched this evening.', links: {}, creator: 7, usdc: false, stock: 'wTSLAx', tier: 0, taxBps: 200, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: false, firstBuy: 0.1, born: 0.9, trades: 12, heat: 0.75, size: 0.12 },
   { name: 'First Light', symbol: 'DAWN', art: [[255, 184, 94], [75, 81, 88], 5], category: 'ai', description: 'Minutes old.', links: {}, creator: 3, usdc: false, tier: 1, taxBps: 300, dividend: true, holderBps: 4000, burnBps: 3000, antiSnipe: false, firstBuy: 0.9, born: 0.992, trades: 3, heat: 0.9, size: 0.3 },
 ];
 
@@ -166,10 +172,83 @@ async function fundUsdc(who: Hex, amount: bigint) {
   if (bal !== amount) throw new Error('USDC balance slot is not 9 on this fork; cannot fund test accounts');
 }
 
+const slot0Abi = [{ type: 'function', name: 'slot0', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint160' }, { type: 'int24' }, { type: 'uint16' }, { type: 'uint16' }, { type: 'uint16' }, { type: 'uint8' }, { type: 'bool' }] }] as const;
+const transferAbi = [{ type: 'function', name: 'transfer', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [{ type: 'bool' }] }] as const;
+/** Dollars per whole stock token on this fork. */
+const stockPx = new Map<string, number>();
+/**
+ * What the owner does on mainnet from the admin page: allow each stock token as a pair, at the dollar values of
+ * the USDC pair (market cap $3,000 / $5,000, first buy up to $85 / $153). Then every test account gets some of
+ * each stock token, moved out of the token's own pool on this fork only.
+ */
+async function enableStocks(fund: { address: Hex }[] = accts) {
+  for (const s of STOCK_QUOTES) {
+    const cfg = await pub.readContract({ abi: caissonLauncherAbi, address: LAUNCHER, functionName: 'quoteConfig', args: [s.address] });
+    const [sqrtP] = await pub.readContract({ abi: slot0Abi, address: s.pool, functionName: 'slot0' });
+    const usd = stockUsdFromSqrt(s, sqrtP);
+    if (!(usd > 0)) throw new Error(`no price for ${s.symbol} on this fork`);
+    stockPx.set(s.symbol, usd);
+    const u = (dollars: number) => BigInt(Math.round((dollars / usd) * 1e6)) * 10n ** 12n;
+    await at(lastTs + 1);
+    if (!cfg.enabled) await mined(await wallets[0]!.writeContract({ abi: caissonLauncherAbi, address: LAUNCHER, functionName: 'setQuote', args: [s.address, true, u(3_000), u(5_000), u(85), u(153)] }), `allow ${s.symbol}`);
+    const poor: { address: Hex }[] = [];
+    for (const a of fund) if ((await pub.readContract({ abi: erc20Abi, address: s.address, functionName: 'balanceOf', args: [a.address] })) === 0n) poor.push(a);
+    if (!poor.length) continue;
+    await rpc('anvil_impersonateAccount', [s.pool]);
+    await rpc('anvil_setBalance', [s.pool, toHex(parseEther('1'))]);
+    const pool = createWalletClient({ chain, account: s.pool as Hex, transport: http(RPC) });
+    for (const a of poor) {
+      await at(lastTs + 1);
+      await mined(await pool.writeContract({ abi: transferAbi, address: s.address, functionName: 'transfer', args: [a.address, u(1_500)] }), `fund ${s.symbol}`);
+    }
+    await rpc('anvil_stopImpersonatingAccount', [s.pool]);
+    console.log(`stock pair ${s.symbol} allowed at $${usd.toFixed(2)}`);
+  }
+}
+
+/** One small sample coin for every allowed stock that PLANS does not cover, so each pair can be seen and tested. */
+const STOCK_SAMPLES: Record<string, [name: string, symbol: string, a: [number, number, number], b: [number, number, number]]> = {
+  wAAPLx: ['Orchard Worm', 'ORCHARD', [120, 190, 90], [240, 240, 235]],
+  wMSFTx: ['Paper Clip', 'CLIP', [0, 120, 212], [245, 200, 60]],
+  wMETAx: ['Mole Meta', 'MOLE', [20, 100, 240], [225, 232, 245]],
+  wGMEx: ['Diamond Paw', 'DPAW', [225, 40, 45], [30, 28, 30]],
+  wSPYx: ['Index Ox', 'INDOX', [40, 60, 120], [220, 225, 240]],
+  wQQQx: ['Tech Toad', 'TTOAD', [0, 150, 160], [16, 40, 48]],
+  wTCENTx: ['Penguin Pal', 'PENG', [30, 120, 220], [250, 250, 250]],
+  wXIAOx: ['Rice Phone', 'RICE', [255, 105, 0], [250, 240, 225]],
+  wPOPMTx: ['Toy Goblin', 'TOYGOB', [210, 40, 60], [255, 225, 150]],
+};
+async function stockSamples() {
+  for (const s of STOCK_QUOTES) {
+    const x = STOCK_SAMPLES[s.symbol];
+    if (!x) continue;
+    const have = (await (await fetch(`${process.env.CAISSON_INDEXER || 'http://localhost:5610'}/coins?quote=stock&limit=100`)).json()) as { symbol: string }[];
+    if (have.some((c) => c.symbol === x[1])) continue;
+    const cfg = await pub.readContract({ abi: caissonLauncherAbi, address: LAUNCHER, functionName: 'quoteConfig', args: [s.address] });
+    if (!cfg.enabled) throw new Error(`${s.symbol} is not allowed yet: run --stocks first`);
+    const image = await upload(ringsPng(x[2], x[3], 8), `${x[1]}.png`);
+    const uri = await metadata({ name: x[0], symbol: x[1], description: `Paired with ${s.name}.`, category: 'meme', image, links: {} });
+    const firstBuy = cfg.maxFirstBuyLow / 2n;
+    await at(lastTs + 1);
+    await mined(await wallets[4]!.writeContract({ abi: erc20Abi, address: s.address, functionName: 'approve', args: [LAUNCHER, firstBuy] }), 'approve launcher');
+    await at(lastTs + 1);
+    const r = await mined(await wallets[4]!.writeContract({ abi: launcherAbi, address: LAUNCHER, functionName: 'launch', args: [{ name: x[0], symbol: x[1], metadataURI: uri, quote: s.address, tier: 0, taxBps: 200, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: false, firstBuy }] }), `launch ${x[1]}`);
+    const [log] = parseEventLogs({ abi: launcherAbi, eventName: 'Launched', logs: r.logs });
+    console.log(`launched ${x[1]} (${s.symbol}) ${log!.args.token}`);
+  }
+}
+
 async function main() {
   if ((await pub.getChainId()) !== 196) throw new Error('expected the X Layer fork (chain 196)');
   const head = await pub.getBlock();
   lastTs = Number(head.timestamp);
+  // `fork-seed.ts --stocks`: on a fork that is already seeded, only allow the stock pairs that are still
+  // off and launch one sample coin for each stock that has none (needs the indexer)
+  if (process.argv.includes('--stocks')) {
+    lastTs = Math.max(lastTs, Math.floor(Date.now() / 1000));
+    await enableStocks([accts[4]!, accts[6]!]); // the sample creator and the web's test wallet
+    return stockSamples();
+  }
   const realNow = Math.floor(Date.now() / 1000);
   const t0 = lastTs + 30;
   const tEnd = Math.max(realNow - 90, t0 + 3600);
@@ -180,6 +259,7 @@ async function main() {
   for (const a of accts) await rpc('anvil_setCode', [a.address, '0x']);
   for (const a of accts) await rpc('anvil_setBalance', [a.address, toHex(parseEther('5000'))]);
   for (const a of accts) await fundUsdc(a.address, 250_000n * 10n ** 6n);
+  await enableStocks();
 
   // ---- artwork + metadata
   const coins: (Plan & { token: Hex; quote: Hex; uri: string; launchedAt: number })[] = [];
@@ -189,7 +269,9 @@ async function main() {
     if (typeof p.art === 'string') image = await upload(readFileSync(join(root, 'web', 'public', 'assets', 'coins', p.art)), p.art);
     else if (p.art) image = await upload(ringsPng(p.art[0], p.art[1], p.art[2]), `${p.symbol}.png`);
     const uri = image ? await metadata({ name: p.name, symbol: p.symbol, description: p.description, category: p.category, image, links: p.links }) : '';
-    const quote = p.usdc ? USDC : NATIVE;
+    const stock = p.stock ? STOCK_QUOTES.find((x) => x.symbol === p.stock)! : null;
+    const quote = (stock ? stock.address : p.usdc ? USDC : NATIVE) as Hex;
+    const erc20 = quote !== NATIVE;
     const dec = p.usdc ? 6 : 18;
     const units = (x: number) => BigInt(Math.round(x * 1e6)) * 10n ** BigInt(dec - 6);
     const launchedAt = t0 + Math.floor(span * p.born);
@@ -200,9 +282,9 @@ async function main() {
       ts: launchedAt,
       run: async () => {
         const firstBuy = units(p.firstBuy);
-        if (p.usdc && firstBuy > 0n) {
+        if (erc20 && firstBuy > 0n) {
           await at(launchedAt - 1);
-          await mined(await wallets[p.creator]!.writeContract({ abi: erc20Abi, address: USDC, functionName: 'approve', args: [LAUNCHER, firstBuy] }), 'approve launcher');
+          await mined(await wallets[p.creator]!.writeContract({ abi: erc20Abi, address: quote, functionName: 'approve', args: [LAUNCHER, firstBuy] }), 'approve launcher');
         }
         await at(launchedAt);
         const hash = await wallets[p.creator]!.writeContract({
@@ -210,7 +292,7 @@ async function main() {
           address: LAUNCHER,
           functionName: 'launch',
           args: [{ name: p.name, symbol: p.symbol, metadataURI: uri, quote, tier: p.tier, taxBps: p.taxBps, dividend: p.dividend, holderBps: p.holderBps, burnBps: p.burnBps, antiSnipe: p.antiSnipe, firstBuy }],
-          value: p.usdc ? 0n : firstBuy,
+          value: erc20 ? 0n : firstBuy,
         });
         const r = await mined(hash, `launch ${p.symbol}`);
         const [log] = parseEventLogs({ abi: launcherAbi, eventName: 'Launched', logs: r.logs });
@@ -236,9 +318,9 @@ async function main() {
           let amountIn: bigint;
           if (wantBuy) {
             // anti-sniper coins: stay well under 1% of supply per transaction in the first two minutes
-            const cap = early && p.antiSnipe ? 0.2 * (p.tier ? 0.59 : 0.35) * (p.usdc ? 85 : 1) : Infinity;
+            const cap = early && p.antiSnipe ? 0.2 * (p.tier ? 0.59 : 0.35) * (stock ? 85 / stockPx.get(stock.symbol)! : p.usdc ? 85 : 1) : Infinity;
             amountIn = units(Math.min(cap, p.size * (0.25 + rnd() * 1.9)));
-            if (p.usdc) await ensureAllowance(who, USDC);
+            if (erc20) await ensureAllowance(who, quote);
           } else {
             amountIn = (bal * BigInt(15 + Math.floor(rnd() * 60))) / 100n;
             await ensureAllowance(who, coin.token);

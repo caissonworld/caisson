@@ -3,6 +3,7 @@ import type { Key } from "@/lib/i18n";
 import { Icon } from "./Icons";
 import { SOCIAL } from "@/lib/social";
 import { LangSwitch, T } from "./Lang";
+import { OfficialLine } from "./OfficialLine";
 
 type Link = { k: Key; href: string; icon?: string };
 const PRODUCTS: Link[] = [
@@ -59,6 +60,8 @@ export function Footer() {
             </div>
           </div>
         </div>
+
+        <OfficialLine />
 
         <div className="fbase">
           <span>© 2026 CAISSON</span>

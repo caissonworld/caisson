@@ -7,21 +7,26 @@ import { useT } from "@/lib/app/i18n";
 import { useTint } from "@/lib/app/tint";
 import type { Coin, TapeTrade } from "@/lib/app/types";
 import { Ic } from "./icons";
+import { CoinName, OfficialBadge } from "./Official";
+import { isOfficial } from "@/lib/app/official";
+import { GoldCheck } from "../GoldCheck";
 import { Avatar, Change, Flash, Jazz, Progress, QuoteLogo, Sk, Spark } from "./ui";
 
 export const coinHref = (address: string) => `/app/coin/${address.toLowerCase()}`;
 export const isBoosted = (c: Coin, now: number) => !!c.boostedUntil && Number(c.boostedUntil) > now;
 
 /** The small facts that set one coin apart from another: type, sniper rule, boost, graduation. */
-export function Chips({ c, now, max = 4 }: { c: Coin; now: number; max?: number }) {
+export function Chips({ c, now, max = 4, named }: { c: Coin; now: number; max?: number; named?: boolean }) {
   const t = useT();
+  const ours = !named && isOfficial(c.address); // named: the name beside it already carries the label
   const out = [];
+  if (ours) out.push(<OfficialBadge key="o" c={c} />);
   if (isBoosted(c, now)) out.push(<span key="b" className="a-pill" data-tone="orange"><Ic n="bolt" />{t("Boosted")}</span>);
   if (c.graduated) out.push(<span key="g" className="a-pill" data-tone="ink"><Ic n="spark" />{t("Graduated")}</span>);
   if (c.dividend) out.push(<span key="d" className="a-pill" data-tone="lime"><Ic n="gift" />{t("Dividend")}</span>);
   if (c.antiSnipe) out.push(<span key="s" className="a-pill" title={t("Anti-sniper rule was on at launch")}><Ic n="shield" />{t("Anti-sniper")}</span>);
   out.push(<span key="t" className="a-pill a-mono" data-tone="line">{t("Tax")} {bps(c.taxBps)}</span>);
-  return <>{out.slice(0, max)}</>;
+  return <>{out.slice(0, ours ? max + 1 : max)}</>;
 }
 
 export function CoinCard({ c, fresh }: { c: Coin; fresh?: boolean }) {
@@ -34,7 +39,7 @@ export function CoinCard({ c, fresh }: { c: Coin; fresh?: boolean }) {
       <div className="a-card-top">
         <Avatar src={c.image} size={52} />
         <div className="a-card-name">
-          <b className="a-trunc">{c.name}</b>
+          <CoinName c={c} />
           <span className="a-row" style={{ gap: 5 }}><QuoteLogo symbol={c.quoteSymbol} />${c.symbol}</span>
         </div>
         <Change value={c.change24h} />
@@ -59,7 +64,7 @@ export function CoinCard({ c, fresh }: { c: Coin; fresh?: boolean }) {
         <div className="a-kv"><dt>{t("Trades")}</dt><dd>{compact(c.trades)}</dd></div>
       </dl>
       <div className="a-card-foot">
-        <Chips c={c} now={now} max={3} />
+        <Chips c={c} now={now} max={3} named />
         <span className="a-age">{now ? ago(c.createdAt, now) : ""}</span>
       </div>
     </Link>
@@ -119,7 +124,7 @@ export function CoinTable({ coins, sort, onSort, compactRows, rankFrom = 1 }: { 
                   <span className="a-rank">{rankFrom + i}</span>
                   <Avatar src={c.image} size={34} />
                   <span>
-                    <b>{c.name}</b>
+                    <CoinName c={c} />
                     <small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={c.quoteSymbol} />${c.symbol}{c.dividend ? <span className="a-pill" data-tone="lime" style={{ height: 16, padding: "0 5px", fontSize: 10 }}>{t("Dividend")}</span> : null}{isBoosted(c, now) ? <span className="a-pill" data-tone="orange" style={{ height: 16, padding: "0 5px", fontSize: 10 }}><Ic n="bolt" />{t("Boosted")}</span> : null}</small>
                   </span>
                 </Link>
@@ -148,7 +153,7 @@ export function FeedRow({ tr, fresh, now }: { tr: TapeTrade; fresh?: boolean; no
       <Avatar src={tr.coinInfo.image} size={32} />
       <div>
         <span className="a-trunc">
-          <b className={tr.isBuy ? "a-up" : "a-down"}>{tr.isBuy ? t("Buy") : t("Sell")}</b> <b>${tr.coinInfo.symbol}</b>
+          <b className={tr.isBuy ? "a-up" : "a-down"}>{tr.isBuy ? t("Buy") : t("Sell")}</b> <b>${tr.coinInfo.symbol}</b>{isOfficial(tr.coinInfo.address) ? <GoldCheck size={13} label={t("Official")} /> : null}
         </span>
         <small className="a-row" style={{ gap: 5 }}><Jazz address={tr.trader} size={12} />{short(tr.trader, 6, 4)}</small>
       </div>

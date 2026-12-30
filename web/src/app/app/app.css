@@ -829,3 +829,86 @@ button.a-spot-buy:active{transform:scale(.96)}
 .a-probe[data-s=pass]{background:rgba(11,154,94,.08);color:#0a6b42}
 .a-probe[data-s=warn]{background:rgba(224,138,30,.12);color:#8a5108}
 @media (max-width:560px){.a-paywith button{height:36px}}
+/* ---------- CAISSON's own coin: one dark panel at the top of the Board ---------- */
+.a-off{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto;grid-template-areas:"id ca cta" "facts facts facts" "foot foot foot";align-items:center;gap:18px clamp(18px,2.4vw,40px);padding:clamp(16px,1.7vw,26px);border-radius:var(--r-xl);background:var(--a-umber);color:#fff}
+.a-off-id{grid-area:id;display:flex;align-items:center;gap:16px;min-width:0}
+.a-off-id>div{display:grid;justify-items:start;gap:7px;min-width:0}
+.a-off-tag{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px 0 7px;border-radius:999px;background:var(--a-lime);color:var(--a-ink);font-size:12px;font-weight:650;white-space:nowrap}
+.a-off-tag .a-ic{width:13px;height:13px;stroke-width:2.2}
+.a-off h2{font-weight:700;font-stretch:108%;font-size:clamp(22px,1.9vw,30px);line-height:1.08;letter-spacing:-.03em;overflow-wrap:anywhere}
+.a-off h2 small{font-family:var(--mono);font-weight:500;font-size:.62em;letter-spacing:-.03em;color:rgba(255,255,255,.66)}
+.a-off-ca{grid-area:ca;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 14px;min-width:0;padding:11px 12px 11px 16px;border-radius:16px;background:#2C231E}
+.a-off-ca>span{font-size:12px;color:rgba(255,255,255,.66)}
+.a-off-ca code{grid-row:2;font-family:var(--mono);font-size:clamp(13px,1.02vw,16.5px);letter-spacing:-.03em;line-height:1.35;color:rgba(255,255,255,.82);overflow-wrap:anywhere;user-select:all}
+.a-off-ca code b{font-weight:680;color:var(--a-lime)}
+.a-off-ca .a-btn{grid-column:2;grid-row:1/3}
+.a-off-facts{grid-area:facts;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 28px;padding-top:16px;border-top:1px solid rgba(255,255,255,.13)}
+.a-off-facts dt{display:flex;align-items:center;gap:5px;font-size:12px;color:rgba(255,255,255,.66)}
+.a-off-facts dd{margin-top:3px;font-weight:620;font-size:15px;letter-spacing:-.012em;font-variant-numeric:tabular-nums}
+.a-off-facts .a-up{color:#7DE3A8}.a-off-facts .a-down{color:#FF9B9E}
+.a-off-facts .a-link{display:inline-block;white-space:nowrap;color:#fff;font-weight:500;font-size:13px;text-decoration-color:rgba(255,255,255,.4)}
+.a-off-facts .a-flash[data-dir=up]{background:rgba(125,227,168,.3)}.a-off-facts .a-flash[data-dir=down]{background:rgba(255,155,158,.3)}
+.a-off-cta{grid-area:cta;display:flex;gap:8px}
+.a-off .a-btn[data-kind=line]{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
+@media (hover:hover) and (pointer:fine){.a-off .a-btn[data-kind=line]:hover:not(:disabled){background:rgba(255,255,255,.18);box-shadow:none}}
+.a-off-foot{grid-area:foot;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px;font-size:13px;color:rgba(255,255,255,.72)}
+.a-off-foot a{display:inline-flex;align-items:center;gap:7px;font-weight:600;color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}
+.a-off .a-sk{background:#2C231E}.a-off .a-sk::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
+.ap .a-off :focus-visible{outline-color:#fff}
+.a-off[data-pending]{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:none}
+.a-off-mark{width:56px;height:56px}
+.a-off-wait p{margin-top:5px;max-width:74ch;font-size:14px;color:rgba(255,255,255,.76);text-wrap:pretty}
+@media (max-width:1240px){.a-off:not([data-pending]){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id cta" "ca ca" "facts facts" "foot foot"}}
+@media (max-width:760px){
+  .a-off:not([data-pending]){grid-template-columns:minmax(0,1fr);grid-template-areas:"id" "ca" "cta" "facts" "foot";gap:14px}
+  .a-off-id .a-avatar{--s:56px!important}
+  .a-off-ca{grid-template-columns:minmax(0,1fr);padding:12px 14px 14px}
+  .a-off-ca code{font-size:15px}
+  .a-off-ca .a-btn{grid-column:1;grid-row:auto;height:44px;margin-top:8px}
+  .a-off-cta .a-btn{flex:1}
+  .a-off-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .a-off[data-pending]{grid-template-columns:auto minmax(0,1fr);align-items:start}
+  .a-off[data-pending]>.a-btn{grid-column:1/-1}
+  .a-off-mark{width:42px;height:42px}
+}
+/* on the page of a coin that carries our name but is not ours */
+.a-notofficial{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--a-warn-bg);color:#5c2c04;font-size:14px}
+.a-notofficial>.a-ic{width:20px;height:20px}
+.a-notofficial p{flex:1;min-width:0;text-wrap:pretty}
+.a-notofficial .a-mono{overflow-wrap:anywhere;font-weight:560}
+@media (max-width:640px){.a-notofficial{flex-wrap:wrap;align-items:flex-start}.a-notofficial p{flex-basis:calc(100% - 40px)}.a-notofficial .a-btn{width:100%;height:42px}}
+/* ───────── "Official": a dark metal label with the gold tick, only on the confirmed address ───────── */
+.a-official.a-official{display:inline-flex;flex:none;align-items:center;gap:4px;height:20px;padding:0 7px 0 4px;border-radius:7px;font-family:var(--sans);font-size:11px;font-weight:640;letter-spacing:0;line-height:1;white-space:nowrap;color:#fff;
+  background:linear-gradient(180deg,#57504a 0%,#2b2622 52%,#1b1714 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 1px 0 rgba(255,255,255,.26)}
+.a-namerow.a-namerow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0;max-width:100%;font:inherit;color:inherit;letter-spacing:inherit}
+.a-namerow b{max-width:100%}
+.a-feed .gold-check{margin-left:3px}
+/* phone: our row trades its small chart for the label, so the column keeps its width */
+@media (max-width:560px){.a-mk .a-cellcoin:has(.a-official) .a-spark{display:none}.a-mk .a-cellcoin:has(.a-official) .a-cellname{flex-basis:178px}}
+/* our own coin in the Spotlight: its full address to copy */
+.a-spot-ca{position:relative;z-index:2;justify-self:start;display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:30px;padding:4px 10px;border-radius:9px;background:color-mix(in srgb,var(--deep) 74%,transparent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);color:#fff;text-align:left;transition:transform 140ms var(--ease-out)}
+.a-spot-ca:active{transform:scale(.98)}
+.a-spot-ca code{font-family:var(--mono);font-size:12px;letter-spacing:-.045em;overflow-wrap:anywhere}
+.a-spot-ca .a-ic{flex:none;width:14px;height:14px}
+.a-spots[data-four]{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (min-width:1101px) and (max-width:1500px){.a-spots[data-four]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:350px){.a-spot-ca{gap:6px;padding:4px 8px}.a-spot-ca code{font-size:10.2px;letter-spacing:-.065em}}
+
+/* stock pairs: the third choice in the launch form, the stock chips under it, and "pay with" in the ticket */
+.a-opts[data-n3]{--n:3}
+.a-qstack{display:inline-flex}
+.a-qstack .a-qlogo{width:18px;height:18px;box-shadow:0 0 0 1.5px #fff}
+.a-qstack .a-qlogo+.a-qlogo{margin-left:-6px}
+.a-stocks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.a-stocks button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 10px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1px var(--a-line2);font-size:14px;transition:box-shadow 160ms ease,background-color 160ms ease,transform 140ms var(--ease-out)}
+.a-stocks button:active{transform:scale(.97)}
+.a-stocks button[aria-pressed=true]{background:var(--a-soft);box-shadow:inset 0 0 0 2px var(--a-ink)}
+.a-stocks .a-qlogo{width:22px;height:22px}
+.a-stocks b{font-weight:650}
+.a-stocks small{font-size:12.5px;color:var(--a-ink2)}
+.a-stocks+.a-hint{margin-top:10px}
+.a-paywith{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--a-mute)}
+.a-paywith span{margin-right:auto}
+.a-paywith button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 7px;border-radius:999px;font-family:var(--mono);font-size:12.5px;color:var(--a-ink2);box-shadow:inset 0 0 0 1px var(--a-line2);transition:box-shadow 160ms ease,background-color 160ms ease,color 160ms ease,transform 140ms var(--ease-out)}
+.a-paywith button:active{transform:scale(.97)}
+.a-paywith button[aria-pressed=true]{background:var(--a-ink);color:#fff;box-shadow:none}

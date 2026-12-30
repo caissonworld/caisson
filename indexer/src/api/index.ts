@@ -5,10 +5,12 @@ import schema from 'ponder:schema';
 import { parseAbi } from 'viem';
 import { caissonBoostAbi, caissonDividendTokenAbi, caissonHookAbi } from '../../../shared/abi';
 import { BURN, getDeployment, NATIVE, networkName, XLAYER } from '../../../shared/deployments';
+import { STOCK_QUOTES, graduateAt, quoteDecimals, quoteKind, quoteName, quoteSymbol, stockUsdFromSqrt } from '../../../shared/quotes';
 
 /**
  * Read API for the CAISSON v2 web (bigints as strings). Amounts are raw units of each coin's quote asset
- * (native OKB 18 decimals, USDC 6); every response also carries USD figures worked out with the live OKB price.
+ * (native OKB 18 decimals, USDC 6, stock tokens 18); every response also carries USD figures worked out with the
+ * live OKB price and, for stock pairs, the live price of that stock token.
  * Totals are summed in SQL; only the rows a response shows are loaded.
  */
 
@@ -26,7 +28,6 @@ const POOL_MANAGER = d.poolManager.toLowerCase() as Hex;
 /** Contracts that hold coins but are nobody's to sell; not counted as holders. */
 const CONTRACTS = [POOL_MANAGER, BURN.toLowerCase(), d.launcher.toLowerCase(), d.hook.toLowerCase()] as Hex[];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
-const GRADUATE_AT: Record<string, bigint> = { [NATIVE]: 700n * E18, [USDC]: 60_000n * 10n ** 6n };
 
 type Hex = `0x${string}`;
 type Coin = typeof schema.coin.$inferSelect;
@@ -57,12 +58,39 @@ async function okbUsd(): Promise<number> {
   } catch {
     // keep the last good value
   }
+  await stockPrices();
   return okbCache.usd;
 }
 
+/** Dollars per whole stock token, from each one's Uniswap v3 pool against a stablecoin. Refreshed with the OKB price. */
+const stockUsd = new Map<string, number>();
+let stockAt = 0;
+async function stockPrices() {
+  if (Date.now() - stockAt < 30_000) return;
+  stockAt = Date.now();
+  try {
+    const res = await client.multicall({
+      multicallAddress: XLAYER.multicall3,
+      allowFailure: true,
+      contracts: STOCK_QUOTES.map((s) => ({ abi: v3PoolAbi, address: s.pool, functionName: 'slot0' as const })),
+    });
+    res.forEach((r, i) => {
+      const s = STOCK_QUOTES[i]!;
+      const usd = r.status === 'success' ? stockUsdFromSqrt(s, r.result[0]) : 0;
+      if (usd > 0) stockUsd.set(s.address, usd); // a failed read keeps the last good value
+    });
+  } catch {
+    // keep the last good values
+  }
+}
+/** Dollars per whole unit of a quote asset (after okbUsd() has run). */
+const quoteUsd = (quote: string, okb: number) => {
+  const k = quoteKind(quote);
+  return k === 'native' ? okb : k === 'stock' ? (stockUsd.get(quote.toLowerCase()) ?? 0) : 1;
+};
+
 /** USD value of `amount` raw units of `quote`. */
-const usdOf = (amount: bigint, quote: string, okb: number) =>
-  quote.toLowerCase() === NATIVE ? (Number(amount) / 1e18) * okb : Number(amount) / 1e6;
+const usdOf = (amount: bigint, quote: string, okb: number) => (Number(amount) / 10 ** quoteDecimals(quote)) * quoteUsd(quote, okb);
 /** Market cap in quote units from priceE18 (quote units per whole token x 1e18, supply 1e9 whole tokens). */
 const mcapOf = (priceE18: bigint) => priceE18 / E9;
 
@@ -188,11 +216,15 @@ async function decorate(rows: Coin[]) {
       spark.push(last / 1e18);
     }
     const mcap = mcapOf(t.priceE18);
-    const mark = GRADUATE_AT[t.quote] ?? 0n;
+    const mark = graduateAt(t.quote) ?? 0n;
     const volume24h = mine.reduce((s, x) => s + x.quoteAmount, 0n);
     return {
       ...t,
-      quoteSymbol: t.quote === NATIVE ? 'OKB' : 'USDC',
+      quoteSymbol: quoteSymbol(t.quote),
+      quoteName: quoteName(t.quote),
+      quoteKind: quoteKind(t.quote),
+      quoteDecimals: quoteDecimals(t.quote),
+      quoteUsd: quoteUsd(t.quote, okb),
       spark,
       change24h: open > 0n ? (Number(t.priceE18) / Number(open) - 1) * 100 : 0,
       volume24h,
@@ -213,14 +245,15 @@ async function decorate(rows: Coin[]) {
 
 /** USD factor per raw quote unit as a SQL numeric, for sorting coins priced in different quotes together. */
 function usdFactorSql(col: PgColumn, okb: number) {
-  const okbPerWei = (okb / 1e18).toExponential(12);
-  return sql`(case when ${col} = ${NATIVE} then ${sql.raw(`'${okbPerWei}'::numeric`)} else ${sql.raw(`'1e-6'::numeric`)} end)`;
+  const perUnit = (usd: number) => sql.raw(`'${(usd / 1e18).toExponential(12)}'::numeric`);
+  const stocks = STOCK_QUOTES.map((s) => sql` when ${col} = ${s.address.toLowerCase()} then ${perUnit(stockUsd.get(s.address.toLowerCase()) ?? 0)}`);
+  return sql`(case when ${col} = ${NATIVE} then ${perUnit(okb)}${sql.join(stocks, sql.raw(''))} else ${sql.raw(`'1e-6'::numeric`)} end)`;
 }
 
 // ------------------------------------------------------------------ coins
 
 /**
- * GET /coins?sort=new|trending|mcap|volume|ath&filter=all|early|graduated|dividend|boosted&quote=okb|usdc
+ * GET /coins?sort=new|trending|mcap|volume|ath&filter=all|early|graduated|dividend|boosted&quote=okb|usdc|stock
  *           &creator=0x…&q=…&limit=50&offset=0
  * trending = USD volume of the last 24 h. q: part of the name or ticker, or a coin's exact address.
  */
@@ -237,7 +270,7 @@ app.get('/coins', async (c) => {
   const like = q ? `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%` : '';
   const boosted = filter === 'boosted' ? [...(await boostedNow(now)).keys()] as Hex[] : [];
   const where = and(
-    quoteQ === 'okb' ? eq(t.quote, NATIVE) : quoteQ === 'usdc' ? eq(t.quote, USDC) : undefined,
+    quoteQ === 'okb' ? eq(t.quote, NATIVE) : quoteQ === 'usdc' ? eq(t.quote, USDC) : quoteQ === 'stock' ? inArray(t.quote, STOCK_QUOTES.map((s) => s.address.toLowerCase() as Hex)) : undefined,
     creator ? eq(t.creator, creator) : undefined,
     filter === 'graduated' ? isNotNull(t.graduatedAt) : undefined,
     filter === 'early' ? isNull(t.graduatedAt) : undefined,
@@ -469,7 +502,7 @@ app.get('/stats', async (c) => {
       dividendCoins: all?.dividendCoins ?? 0,
       boostRevenue: all?.boostRevenue ?? 0n,
       boostRevenueUsd: usdOf(all?.boostRevenue ?? 0n, NATIVE, okb),
-      perQuote,
+      perQuote: perQuote.map((r) => ({ ...r, symbol: quoteSymbol(r.id), kind: quoteKind(r.id), decimals: quoteDecimals(r.id), usd: quoteUsd(r.id, okb) })),
       trades: perQuote.reduce((s, r) => s + r.trades, 0),
       holderPositions: paid?.n ?? 0,
       volumeUsd: usd('volume'),
@@ -490,7 +523,7 @@ app.get('/stats', async (c) => {
  * share, the quote settings and the fixed limits written in the contracts.
  */
 app.get('/terms', async (c) => {
-  const now = await chainNow();
+  const [now, okb] = await Promise.all([chainNow(), okbUsd()]);
   const settings = await db.select().from(schema.setting);
   const l = settings.find((s) => s.id === 'launcher');
   const pendingDue = l?.pendingAt != null && l.pendingAt <= now;
@@ -505,7 +538,7 @@ app.get('/terms', async (c) => {
       keeper: l?.keeper ?? null,
       quotes: settings
         .filter((s) => s.id !== 'launcher')
-        .map((s) => ({ ...s, quote: s.id, symbol: s.id === NATIVE ? 'OKB' : s.id === USDC ? 'USDC' : '?' })),
+        .map((s) => ({ ...s, quote: s.id, symbol: quoteSymbol(s.id), name: quoteName(s.id), kind: quoteKind(s.id), decimals: quoteDecimals(s.id), usd: quoteUsd(s.id, okb) })),
       limits: { maxPlatformBps: 2_000, increaseDelaySeconds: 172_800, taxBps: [100, 200, 300, 400, 500], snipeWindowSeconds: 120, snipeMaxShare: 1 },
       history,
       contracts: { launcher: d.launcher, hook: d.hook, boost: d.boost, poolManager: d.poolManager },

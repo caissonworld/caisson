@@ -1,6 +1,6 @@
 /**
  * Uniswap v4 price maths, ported from v4-core TickMath and CaissonLauncher._range so the indexer gets the exact
- * numbers the contracts use (bigint only, no floating point in the result). Uniswap v4 price maths.
+ * numbers the contracts use (bigint only, no floating point in the result).
  */
 
 const Q192 = 2n ** 192n;

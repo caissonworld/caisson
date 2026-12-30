@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TapeItem } from "@/lib/tape";
 import { Icon } from "./Icons";
-import { T } from "./Lang";
+import { T, useLang } from "./Lang";
+import { tr } from "@/lib/i18n";
+import { useStocksOpen } from "@/lib/stocks-open";
 
 const STOPS = [1, 2, 3, 5, 7.5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000];
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -50,7 +52,19 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
   const [type, setType] = useState<CoinType>("standard");
   const vol = STOPS[i] * 1000;
   const total = (vol * tax) / 100;
-  const part = type === "standard" ? { c: 1, h: 0, b: 0 } : { c: 0.3, h: 0.5, b: 0.2 };
+  // CAISSON's share for coins launched now, read from the launcher contract through our indexer (null until it answers)
+  const { lang } = useLang();
+  const [bps, setBps] = useState<number | null>(null);
+  const stocks = useStocksOpen();
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/x/terms").then((r) => r.json()).then((j: { platformShareBps?: number }) => { if (alive && typeof j.platformShareBps === "number") setBps(j.platformShareBps); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const ours = (bps ?? 0) / 10000;
+  const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
+  const split = type === "standard" ? { c: 1, h: 0, b: 0 } : { c: 0.3, h: 0.5, b: 0.2 };
+  const part = { c: split.c * (1 - ours), h: split.h * (1 - ours), b: split.b * (1 - ours) };
   const p = { "--p": `calc(13px + (100% - 26px) * ${i / (STOPS.length - 1)})` } as CSSProperties;
 
   return (
@@ -58,7 +72,7 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
       <div className="earn-in">
         <div className="earn-head rv">
           <h2><T k="s3.h" /></h2>
-          <p className="lede"><T k="s3.lede" /></p>
+          <p className="lede"><T k={stocks ? "s3.ledeS" : "s3.lede"} /></p>
         </div>
         <div className="earn-out rv" style={d(120)}>
           <output className="earn-num" htmlFor="vol">{usd(total)}</output>
@@ -90,9 +104,9 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
             <i className="b-b"><span><em><T k="s3.burn" /></em><b>{short(total * part.b)}</b></span></i>
           </div>
           <div className="split-note">
-            <p hidden={type !== "standard"}><T k="s3.n.std" /></p>
-            <p hidden={type !== "dividend"}><T k="s3.n.div" /></p>
-            <p className="zero"><span><T k="s3.zero" /></span><b>0%</b></p>
+            <p hidden={type !== "standard"}>{ours > 0 ? tr(lang, "s3.n.stdx").replace("{p}", pct(1 - ours)) : <T k="s3.n.std" />}</p>
+            <p hidden={type !== "dividend"}><T k={ours > 0 ? "s3.n.divx" : "s3.n.div"} /></p>
+            <p className="zero"><span><T k="s3.zero" /></span><b>{bps === null ? "…" : pct(ours)}</b></p>
           </div>
         </div>
       </div>

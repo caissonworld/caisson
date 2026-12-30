@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { transportOver } from './rpc';
 import { caissonHookAbi, caissonLauncherAbi } from '../../shared/abi';
 import { getDeployment, NATIVE, networkName, rpcsFor } from '../../shared/deployments';
+import { STOCK_QUOTES, stockDollar } from '../../shared/quotes';
 
 /**
  * CAISSON keeper: runs buyback-and-burn for dividend coins. Only the keeper address set in the launcher may call
@@ -20,7 +21,11 @@ const d = getDeployment(net);
 const INDEXER = (process.env.CAISSON_INDEXER || 'http://localhost:5610').replace(/\/$/, '');
 const INTERVAL = Number(process.env.KEEPER_INTERVAL_S || 900) * 1000;
 /** Smallest reserve worth a buyback, per quote. */
-const MIN_RESERVE: Record<string, bigint> = { [NATIVE]: 10n ** 16n, [d.usdc.toLowerCase()]: 1_000_000n }; // 0.01 OKB / 1 USDC
+const MIN_RESERVE: Record<string, bigint> = {
+  [NATIVE]: 10n ** 16n, // 0.01 OKB
+  [d.usdc.toLowerCase()]: 1_000_000n, // 1 USDC
+  ...Object.fromEntries(STOCK_QUOTES.map((s) => [s.address, stockDollar(s)])), // about $1 of a stock token
+};
 const SLIPPAGE_BPS = 300n;
 
 const key = process.env.CAISSON_KEEPER_KEY as Hex | undefined;

@@ -5,6 +5,7 @@
 // sell. It is part of the same transaction the user signs, so there is no contract of ours in between.
 import { encodeAbiParameters, encodeFunctionData, encodePacked, keccak256, parseAbi, parseAbiParameters, toHex, type Hex, type PublicClient } from "viem";
 import { NATIVE, XL, quoterAbi, routerAbi } from "./chain";
+import { STOCK_POOL_FEE } from "./quotes";
 import type { PermitSingle, PoolKey } from "./swap";
 import probe from "./trade-probe.json";
 
@@ -73,6 +74,23 @@ export function routesFor(pay: Hex, token: Hex, pools: MarketPool[]): Hop[][] {
   }
   return out;
 }
+/**
+ * OKB into a CAISSON coin that is paired with a stock token, in one transaction: OKB -> the stock's stablecoin
+ * (deep pool) -> the stock token (its own pool) -> the coin (its locked v4 pool with our hook). Null when the
+ * stablecoin has no deep OKB pool here.
+ */
+export function stockCoinRoute(coin: Hex, stock: { address: string; pool: string; stable: string }, hook: Hex): Hop[] | null {
+  const base = BASE.find((b) => (same(b.t0, WOKB) && same(b.t1, stock.stable)) || (same(b.t1, WOKB) && same(b.t0, stock.stable)));
+  if (!base) return null;
+  const stable = other(base, WOKB)!;
+  const stockToken = stock.address as Hex;
+  const [t0, t1] = low(coin) < low(stockToken) ? [coin, stockToken] : [stockToken, coin];
+  return [
+    { pool: base, from: WOKB, to: stable },
+    { pool: v3(stock.pool, stable, stockToken, STOCK_POOL_FEE), from: stable, to: stockToken },
+    { pool: { v: 4, address: "", t0, t1, fee: 0, tickSpacing: 200, hooks: hook, reserveUsd: 0 }, from: stockToken, to: coin },
+  ];
+}
 /** The same route walked backwards, for a sell. */
 export const reversed = (r: Hop[]): Hop[] => [...r].reverse().map((h) => ({ pool: h.pool, from: h.to, to: h.from }));
 
@@ -115,10 +133,10 @@ async function quoteHop(pub: PublicClient, h: Hop, amount: bigint): Promise<bigi
 const lessBps = (x: bigint, bps: number) => (x * BigInt(Math.round((10_000 - bps) * 100))) / 1_000_000n;
 
 /** What a route pays out, CAISSON fee and the token's own transfer tax included. */
-export async function quoteRoute(pub: PublicClient, route: Hop[], amountIn: bigint, side: "buy" | "sell", tax: Tax): Promise<bigint> {
-  let x = side === "buy" ? lessBps(amountIn, FEE_BPS) : lessBps(amountIn, tax.sellBps);
+export async function quoteRoute(pub: PublicClient, route: Hop[], amountIn: bigint, side: "buy" | "sell", tax: Tax, feeBps: number = FEE_BPS): Promise<bigint> {
+  let x = side === "buy" ? lessBps(amountIn, feeBps) : lessBps(amountIn, tax.sellBps);
   for (const h of route) x = await quoteHop(pub, h, x);
-  return side === "buy" ? lessBps(x, tax.buyBps) : lessBps(x, FEE_BPS);
+  return side === "buy" ? lessBps(x, tax.buyBps) : lessBps(x, feeBps);
 }
 
 /** The best of the candidate routes for this amount. Pools that cannot fill it are skipped. */
@@ -168,6 +186,8 @@ export type TradeArgs = {
   amountIn: bigint;
   minOut: bigint;
   feeTo: Hex;
+  /** The CAISSON fee in basis points; 0.5% unless given. A CAISSON coin passes 0: it pays its own trade tax instead. */
+  feeBps?: number;
   permit?: { permit: PermitSingle; signature: Hex };
 };
 
@@ -178,11 +198,12 @@ export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; val
   if (a.permit) push(C.permit, encodeAbiParameters(pPermit, [a.permit.permit, a.permit.signature]));
 
   const isBuy = a.side === "buy";
+  const feeBps = a.feeBps ?? FEE_BPS;
   let cur = (isBuy ? a.money : a.route[0]!.from) as Hex;
   let amount = a.amountIn;
   let fromUser = !same(cur, NATIVE); // ERC-20 inputs are pulled from the wallet by the first hop, OKB is already in the router
   if (isBuy) {
-    const fee = (a.amountIn * BigInt(FEE_BPS)) / 10_000n;
+    const fee = (a.amountIn * BigInt(feeBps)) / 10_000n;
     if (fee > 0n) {
       if (fromUser) push(C.permit2Pull, encodeAbiParameters(pPull, [cur, a.feeTo, fee]));
       else push(C.transfer, encodeAbiParameters(pTo, [NATIVE, a.feeTo, fee]));
@@ -214,7 +235,7 @@ export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; val
   });
   if (!isBuy) {
     if (same(cur, WOKB) && same(a.money, NATIVE)) push(C.unwrap, encodeAbiParameters(pWrap, [TO_ROUTER, 0n]));
-    push(C.payPortion, encodeAbiParameters(pTo, [a.money, a.feeTo, BigInt(FEE_BPS)]));
+    if (feeBps > 0) push(C.payPortion, encodeAbiParameters(pTo, [a.money, a.feeTo, BigInt(feeBps)]));
     push(C.sweep, encodeAbiParameters(pTo, [a.money, TO_USER, a.minOut]));
   }
   return { commands: commands as Hex, inputs, value: isBuy && same(a.money, NATIVE) ? a.amountIn : 0n };

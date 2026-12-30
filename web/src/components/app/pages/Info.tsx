@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useMemo, useState, type CSSProperties } from "react";
 import { useApi, useNow } from "@/lib/app/api";
 import { XL } from "@/lib/app/chain";
-import { amount as fmtAmount, bps, clock, compact, dateTime, quoteAmount, short, units, usd } from "@/lib/app/format";
+import { amount as fmtAmount, bps, clock, compact, dateTime, quoteAmount, quoteDecimals, quoteSymbol, short, units, usd } from "@/lib/app/format";
 import { plural, useT } from "@/lib/app/i18n";
 import type { Boosts, Coin, Leaderboard as LB, Stats, Terms } from "@/lib/app/types";
 import { Aura } from "../Aura";
 import { BoostBuy, planLabel } from "../Boost";
 import { coinHref } from "../coin";
+import { OfficialBadge } from "../Official";
 import { Ic } from "../icons";
 import { Spotlight } from "../Spotlight";
 import { Addr, Avatar, Btn, Copy, CountUp, Empty, Jazz, Progress, QuoteLogo, Select, Sk, Tabs } from "../ui";
@@ -95,7 +96,7 @@ export function BoostPage() {
               {!coins ? <Sk h={200} /> : list.map((c) => (
                 <button key={c.address} type="button" className="a-menu-item" style={{ height: 52 }} aria-selected={c.address === pick} onClick={() => setPick(c.address)}>
                   <Avatar src={c.image} size={34} />
-                  <span className="a-grow"><b style={{ fontWeight: 620 }}>{c.name}</b> <span className="a-mono a-mute">${c.symbol}</span></span>
+                  <span className="a-grow"><b style={{ fontWeight: 620 }}>{c.name}</b> <span className="a-mono a-mute">${c.symbol}</span> <OfficialBadge c={c} /></span>
                   <span className="a-mono">{usd(c.mcapUsd)}</span>
                   {c.address === pick ? <Ic n="check" /> : null}
                 </button>
@@ -174,8 +175,8 @@ export function TermsPage() {
           <div className="a-panel-head"><h2 className="a-h3">{t("Launch settings")}</h2></div>
           <div className="a-panel-body">
             {data.quotes.filter((q) => q.enabled).map((q) => {
-              const dec = q.symbol === "USDC" ? 6 : 18;
-              const k = q.symbol === "USDC" ? 1 : (stats?.okbUsd ?? 0);
+              const dec = quoteDecimals(q.quote);
+              const k = q.usd ?? (q.symbol === "USDC" ? 1 : (stats?.okbUsd ?? 0));
               return (
                 <div key={q.quote} className="a-addr" style={{ alignItems: "flex-start" }}>
                   <span className="a-row"><QuoteLogo symbol={q.symbol} /><b style={{ color: "var(--a-ink)" }}>{q.symbol}</b></span>
@@ -285,7 +286,7 @@ export function Analytics() {
           <div className="a-panel-head"><h2 className="a-h3">{t("By pair")}</h2></div>
           <div className="a-panel-body">
             {s.perQuote.map((q) => {
-              const symbol = q.id === "0x0000000000000000000000000000000000000000" ? "OKB" : "USDC";
+              const symbol = quoteSymbol(q.id);
               return (
                 <div key={q.id} className="a-addr">
                   <span className="a-row"><QuoteLogo symbol={symbol} /><b style={{ color: "var(--a-ink)" }}>{symbol}</b><span className="a-mute">{plural(t, q.coins, "{n} coin", "{n} coins")}</span></span>

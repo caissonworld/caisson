@@ -9,6 +9,7 @@ import { CoinCard, CoinCardSk, CoinTable, FeedRow, coinHref } from "../coin";
 import { Ic } from "../icons";
 import { Spotlight } from "../Spotlight";
 import { Aura } from "../Aura";
+import { CoinName, OfficialCoin, useLookalike } from "../Official";
 import { Avatar, Btn, Change, CountUp, Empty, Jazz, Select, Sk, Spark, Tabs } from "../ui";
 
 type Tab = "trending" | "new" | "top" | "dividend";
@@ -78,7 +79,7 @@ function Stage({ coins, ready }: { coins: Coin[]; ready: boolean }) {
         <div className="a-stage-top">
           <Avatar src={c.image} />
           <div className="a-grow">
-            <b className="a-trunc">{c.name}</b>
+            <CoinName c={c} />
             <small>${c.symbol} · {c.quoteSymbol}</small>
           </div>
           <div className="a-stage-num">
@@ -110,7 +111,7 @@ export function Board() {
   const t = useT();
   const now = useNow(1);
   const [tab, setTab] = useState<Tab>("trending");
-  const [quote, setQuote] = useState<"all" | "okb" | "usdc">("all");
+  const [quote, setQuote] = useState<"all" | "okb" | "usdc" | "stock">("all");
   const [view, setView] = useState<"grid" | "rows">("grid");
   const { data: coins } = useApi<Coin[]>(`${PATH[tab]}${quote === "all" ? "" : `&quote=${quote}`}`, 8000);
   const { data: trending } = useApi<Coin[]>(PATH.trending, 8000);
@@ -119,25 +120,28 @@ export function Board() {
   const { data: tape } = useApi<TapeTrade[]>("/trades?limit=24", 8000);
   const { data: lb } = useApi<Leaderboard>("/leaderboard?days=7", 60000);
 
+  // The banner leaves out unpaid coins that only carry our name. A paid boost keeps its place.
+  const lookalike = useLookalike();
   const spotlight = useMemo(() => {
     const out: Coin[] = [];
     for (const b of boosts?.active ?? []) if (b.coinInfo && !out.some((c) => c.address === b.coinInfo!.address)) out.push(b.coinInfo);
-    for (const c of trending ?? []) if (out.length < 3 && !out.some((x) => x.address === c.address)) out.push(c);
+    for (const c of trending ?? []) if (out.length < 3 && !lookalike(c) && !out.some((x) => x.address === c.address)) out.push(c);
     return out.slice(0, 4);
-  }, [boosts, trending]);
+  }, [boosts, trending, lookalike]);
   const freshCoins = useFresh(coins?.map((c) => c.address));
   const feed = (tape ?? []).filter((x) => !x.firstBuy).slice(0, 9);
   const freshTrades = useFresh(tape?.map((x) => x.id));
 
   return (
     <div className="a-page">
+      <OfficialCoin />
       <section className="a-hero">
         <Aura />
         <div className="a-hero-copy">
           <span className="a-eyebrow"><i className="a-dot" data-live />{t("Live on X Layer")}</span>
           <div style={{ display: "grid", gap: 14 }}>
             <h1>{t("Launch a coin. Get paid on every trade.")}</h1>
-            <p>{t("One confirmation puts your coin on Uniswap v4 with liquidity locked. The trade tax is paid to you in OKB or USDC.")}</p>
+            <p>{t("One confirmation puts your coin on Uniswap v4 with liquidity locked. You earn from every trade, in the asset your coin is priced in.")}</p>
           </div>
           <div className="a-hero-cta">
             <Btn kind="primary" size="l" href="/app/launch" arrow>{t("Launch a coin")}</Btn>
@@ -150,7 +154,7 @@ export function Board() {
       <dl className="a-statline">
         <div><dt>{t("Coins launched")}</dt><dd>{stats ? <CountUp value={stats.coins} format={(n) => Math.round(n).toLocaleString("en-US")} /> : <Sk w={80} h={28} />}</dd><small>{stats ? t("{n} pay dividends", { n: stats.dividendCoins }) : " "}</small></div>
         <div><dt>{t("24h volume")}</dt><dd>{stats ? <CountUp value={stats.volume24hUsd} format={(n) => usd(n)} /> : <Sk w={110} h={28} />}</dd><small>{stats ? plural(t, stats.trades24h, "{n} trade", "{n} trades") : " "}</small></div>
-        <div><dt>{t("Paid to creators")}</dt><dd>{stats ? <CountUp value={stats.creatorEarnedUsd} format={(n) => usd(n)} /> : <Sk w={110} h={28} />}</dd><small>{t("in OKB and USDC")}</small></div>
+        <div><dt>{t("Paid to creators")}</dt><dd>{stats ? <CountUp value={stats.creatorEarnedUsd} format={(n) => usd(n)} /> : <Sk w={110} h={28} />}</dd><small>{t("in the assets their coins are priced in")}</small></div>
         <div><dt>{t("Paid to holders")}</dt><dd>{stats ? <CountUp value={stats.holdersEarnedUsd} format={(n) => usd(n)} /> : <Sk w={110} h={28} />}</dd><small>{t("dividend coins")}</small></div>
         <div><dt>{t("All-time volume")}</dt><dd>{stats ? <CountUp value={stats.volumeUsd} format={(n) => usd(n)} /> : <Sk w={110} h={28} />}</dd><small>{stats ? t("{n} holder positions", { n: stats.holderPositions.toLocaleString("en-US") }) : " "}</small></div>
       </dl>
@@ -172,7 +176,7 @@ export function Board() {
               ]}
             />
             <div className="a-right">
-              <Select value={quote} onChange={setQuote} prefix={t("Pair")} align="right" options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }]} />
+              <Select value={quote} onChange={setQuote} prefix={t("Pair")} align="right" options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }, { value: "stock", label: t("Stocks") }]} />
               <div className="a-viewtog" role="group" aria-label={t("View")}>
                 <button type="button" aria-pressed={view === "grid"} aria-label={t("Cards")} onClick={() => setView("grid")}><Ic n="grid" /></button>
                 <button type="button" aria-pressed={view === "rows"} aria-label={t("Table")} onClick={() => setView("rows")}><Ic n="rows" /></button>

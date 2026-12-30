@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits, toFunctionSelector, type Hex } from "viem";
 import { chainNow, useNow } from "@/lib/app/api";
-import { erc20Abi, quoterAbi, XL } from "@/lib/app/chain";
-import { amount as fmtAmount, bps, isNative, quoteDecimals, tokens as fmtTokens, units, usd } from "@/lib/app/format";
+import { erc20Abi, NATIVE, quoterAbi, XL } from "@/lib/app/chain";
+import { amount as fmtAmount, bps, isNative, quoteDecimals, quoteUsdOf, tokens as fmtTokens, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
+import { buildTrade, NO_TAX, quoteRoute, reversed, stockCoinRoute } from "@/lib/app/market";
+import { stockQuote } from "@/lib/app/quotes";
 import { buildSwap, poolKeyOf, withSlippage, zeroForOne } from "@/lib/app/swap";
 import type { Coin } from "@/lib/app/types";
 import { Ic } from "./icons";
@@ -19,15 +21,16 @@ export const GAS_RESERVE = 2_000_000_000_000_000n; // 0.002 OKB
 
 export function useBalances(c: Coin) {
   const { pub, address } = useWallet();
-  const [bal, setBal] = useState<{ quote: bigint; token: bigint } | null>(null);
+  const [bal, setBal] = useState<{ quote: bigint; token: bigint; okb: bigint } | null>(null);
   const load = useCallback(async () => {
     if (!address) return setBal(null);
     try {
-      const [q, tk] = await Promise.all([
+      const [q, tk, okb] = await Promise.all([
         isNative(c.quote) ? pub.getBalance({ address }) : pub.readContract({ abi: erc20Abi, address: c.quote, functionName: "balanceOf", args: [address] }),
         pub.readContract({ abi: erc20Abi, address: c.address, functionName: "balanceOf", args: [address] }),
+        stockQuote(c.quote) ? pub.getBalance({ address }) : 0n, // a stock-paired coin can also be bought with OKB
       ]);
-      setBal({ quote: q, token: tk });
+      setBal({ quote: q, token: tk, okb });
     } catch {
       /* keep the last balances */
     }
@@ -54,10 +57,17 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   const { bal, reload } = useBalances(c);
 
   const isBuy = side === "buy";
-  const native = isNative(c.quote);
-  const qDec = quoteDecimals(c.quote);
+  // A coin paired with a stock token can be traded in OKB as well: one transaction swaps OKB -> stablecoin -> the
+  // stock token -> the coin (and back for a sell), so the trader never has to hold the stock token.
+  const stock = stockQuote(c.quote);
+  const [useOkb, setUseOkb] = useState(true);
+  const zapRoute = useMemo(() => (stock ? stockCoinRoute(c.address, stock, d.hook) : null), [stock, c.address, d.hook]);
+  const zap = zapRoute !== null && useOkb;
+  const native = isNative(c.quote) || zap;
+  const qDec = zap ? 18 : quoteDecimals(c.quote);
+  const paySym = zap ? "OKB" : c.quoteSymbol;
   const inDec = isBuy ? qDec : 18;
-  const usdPerQuote = native ? okbUsd : 1;
+  const usdPerQuote = zap ? okbUsd : quoteUsdOf(c, okbUsd);
   const key = useMemo(() => poolKeyOf(c.address, c.quote, d.hook), [c.address, c.quote, d.hook]);
 
   const amountIn = useMemo(() => {
@@ -69,17 +79,22 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
       return 0n;
     }
   }, [text, inDec]);
-  const have = bal ? (isBuy ? bal.quote : bal.token) : null;
+  const have = bal ? (isBuy ? (zap ? bal.okb : bal.quote) : bal.token) : null;
   const spendable = have === null ? null : isBuy && native ? (have > GAS_RESERVE ? have - GAS_RESERVE : 0n) : have;
 
   // live quote from the Uniswap v4 Quoter (it runs the real swap, hook and tax included, then reverts)
   const reqId = useRef(0);
   useEffect(() => {
-    const k = `${side}:${amountIn}`;
+    const k = `${side}:${zap}:${amountIn}`;
     if (amountIn === 0n) return setQuote(null);
     const id = ++reqId.current;
     const timer = setTimeout(async () => {
       try {
+        if (zap) {
+          const got = await quoteRoute(pub, isBuy ? zapRoute! : reversed(zapRoute!), amountIn, side, NO_TAX, 0);
+          if (id === reqId.current) setQuote({ key: k, out: got, error: null });
+          return;
+        }
         const { result } = await pub.simulateContract({
           abi: quoterAbi,
           address: XL.quoter as Hex,
@@ -95,15 +110,17 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
     }, 220);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, amountIn, key, pub, c.quote, now - (now % 6)]);
+  }, [side, zap, amountIn, key, pub, c.quote, now - (now % 6)]);
 
-  const out = quote && quote.key === `${side}:${amountIn}` ? quote.out : null;
+  const out = quote && quote.key === `${side}:${zap}:${amountIn}` ? quote.out : null;
   const minOut = out !== null ? withSlippage(out, slip) : null;
   const outDec = isBuy ? 18 : qDec;
   const inUsd = isBuy ? units(amountIn, qDec) * usdPerQuote : units(amountIn, 18) * c.priceUsd;
   const outUsd = out === null ? null : isBuy ? units(out, 18) * c.priceUsd : units(out, qDec) * usdPerQuote;
 
-  const quick = isBuy ? (native ? ["0.1", "0.5", "1"] : ["10", "50", "100"]) : ["25%", "50%", "75%"];
+  // about $10 / $50 / $100 when paying with a stock token: one share can be $3 or $700
+  const inStock = stock && !zap && usdPerQuote > 0 ? [10, 50, 100].map((x) => String(Number((x / usdPerQuote).toPrecision(2)))) : null;
+  const quick = isBuy ? (inStock ?? (qDec === 18 ? ["0.1", "0.5", "1"] : ["10", "50", "100"])) : ["25%", "50%", "75%"];
   const setQuick = (q: string) => {
     if (q === "max" || q.endsWith("%")) {
       if (spendable === null) return w.openModal();
@@ -119,7 +136,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
     : amountIn === 0n
       ? t("Enter an amount")
       : short
-        ? t("Not enough {s}", { s: isBuy ? c.quoteSymbol : `$${c.symbol}` })
+        ? t("Not enough {s}", { s: isBuy ? paySym : `$${c.symbol}` })
         : stage === "approve"
           ? t("Approving…")
           : stage === "permit"
@@ -136,13 +153,16 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
     try {
       let permit: Permit | undefined;
       if (erc20In) {
-        const ok = await allow(tokenIn, isBuy ? c.quoteSymbol : `$${c.symbol}`, amountIn);
+        const ok = await allow(tokenIn, isBuy ? paySym : `$${c.symbol}`, amountIn);
         if (!ok) return setStage("");
         permit = ok.permit;
       }
       setStage("swap");
-      const call = buildSwap({ key, quote: c.quote, isBuy, amountIn, minOut, deadline: BigInt(chainNow() + 1200), permit });
-      const outText = isBuy ? `${fmtTokens(out)} $${c.symbol}` : fmtAmount(units(out, qDec), c.quoteSymbol);
+      const deadline = BigInt(chainNow() + 1200);
+      const call = zap
+        ? buildTrade({ side, route: isBuy ? zapRoute! : reversed(zapRoute!), money: NATIVE, amountIn, minOut, feeTo: d.hook, feeBps: 0, permit, deadline })
+        : buildSwap({ key, quote: c.quote, isBuy, amountIn, minOut, deadline, permit });
+      const outText = isBuy ? `${fmtTokens(out)} $${c.symbol}` : fmtAmount(units(out, qDec), paySym);
       const r = await tx.run(
         isBuy ? t("Buy {s}", { s: `$${c.symbol}` }) : t("Sell {s}", { s: `$${c.symbol}` }),
         (cl) => cl.sendTransaction({ account: cl.account!, chain: xlayer, to: call.to, data: call.data, value: call.value }),
@@ -167,6 +187,14 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
         <button type="button" data-side="sell" aria-pressed={!isBuy} onClick={() => { setSide("sell"); setText(""); }}>{t("Sell")}</button>
       </div>
 
+      {zapRoute ? (
+        <div className="a-paywith" role="group" aria-label={isBuy ? t("Pay with") : t("Receive in")}>
+          <span>{isBuy ? t("Pay with") : t("Receive in")}</span>
+          <button type="button" aria-pressed={useOkb} onClick={() => { setUseOkb(true); setText(""); }}><QuoteLogo symbol="OKB" />OKB</button>
+          <button type="button" aria-pressed={!useOkb} onClick={() => { setUseOkb(false); setText(""); }}><QuoteLogo symbol={c.quoteSymbol} />{c.quoteSymbol}</button>
+        </div>
+      ) : null}
+
       <div className="a-amount">
         <div className="a-amount-top">
           <span>{isBuy ? t("You pay") : t("You sell")}</span>
@@ -176,7 +204,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
         </div>
         <div className="a-amount-row">
           <input inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="0" aria-label={t("Amount")} value={text} onChange={(e) => { if (/^\d*[.,]?\d*$/.test(e.target.value)) setText(e.target.value); }} />
-          <span className="a-unit">{isBuy ? <QuoteLogo symbol={c.quoteSymbol} /> : <Avatar src={c.image} size={22} />}{isBuy ? c.quoteSymbol : c.symbol}</span>
+          <span className="a-unit">{isBuy ? <QuoteLogo symbol={paySym} /> : <Avatar src={c.image} size={22} />}{isBuy ? paySym : c.symbol}</span>
         </div>
         <div className="a-amount-top"><span className="a-mono">{amountIn > 0n ? `≈ ${usd(inUsd, { compact: false })}` : " "}</span></div>
       </div>
@@ -190,12 +218,12 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
           <dt>{t("You receive")}</dt>
           <dd>
             <span className="a-swap" key={out === null ? "n" : "y"}>
-              {amountIn === 0n ? "–" : out === null ? (quote?.error ? "–" : <i className="a-spin" style={{ width: 12, height: 12 }} />) : isBuy ? `${fmtTokens(out)} ${c.symbol}` : fmtAmount(units(out, outDec), c.quoteSymbol)}
+              {amountIn === 0n ? "–" : out === null ? (quote?.error ? "–" : <i className="a-spin" style={{ width: 12, height: 12 }} />) : isBuy ? `${fmtTokens(out)} ${c.symbol}` : fmtAmount(units(out, outDec), paySym)}
             </span>
             {outUsd !== null && amountIn > 0n ? <span className="a-mute"> · {usd(outUsd, { compact: false })}</span> : null}
           </dd>
         </div>
-        <div><dt>{t("Minimum")}<Tip text={t("If the price moves and you would get less than this, the trade is cancelled.")} /></dt><dd>{minOut === null || amountIn === 0n ? "–" : isBuy ? `${fmtTokens(minOut)} ${c.symbol}` : fmtAmount(units(minOut, outDec), c.quoteSymbol)}</dd></div>
+        <div><dt>{t("Minimum")}<Tip text={t("If the price moves and you would get less than this, the trade is cancelled.")} /></dt><dd>{minOut === null || amountIn === 0n ? "–" : isBuy ? `${fmtTokens(minOut)} ${c.symbol}` : fmtAmount(units(minOut, outDec), paySym)}</dd></div>
         <div><dt>{t("Trade tax")}<Tip text={t("Fixed at launch. Taken in {q}, never in the coin, and already included in the amounts shown.", { q: c.quoteSymbol })} /></dt><dd>{bps(c.taxBps)}</dd></div>
         <div>
           <dt>{t("Slippage")}</dt>

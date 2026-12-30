@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { encodeFunctionData, isAddress, parseEther, zeroAddress, type Hex, type PublicClient } from 'viem';
 import { caissonBoostAbi, caissonHookAbi, caissonLauncherAbi } from '../../shared/abi';
 import { HIDE_MAX_AGE_SECONDS, hideMessage } from '../../shared/admin';
-import { NATIVE, type Deployment } from '../../shared/deployments';
+import { NATIVE, XLAYER, type Deployment } from '../../shared/deployments';
 import { cleanText } from '../../shared/profile';
+import { STOCK_QUOTES, stockQuote, stockUsdFromSqrt } from '../../shared/quotes';
 import { ADMIN_HTML } from './admin-page';
 
 type Ctx = {
@@ -20,6 +21,9 @@ type Ctx = {
 };
 
 const PLAN_DURATIONS = [3_600, 21_600, 86_400];
+/** A stock pair starts at the same dollar values as the USDC pair: market cap $3,000 / $5,000, first buy up to $85 / $153. */
+const STOCK_USD = { mcapLow: 3_000, mcapHigh: 5_000, firstBuyLow: 85, firstBuyHigh: 153 };
+const slot0Abi = [{ type: 'function', name: 'slot0', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint160' }, { type: 'int24' }, { type: 'uint16' }, { type: 'uint16' }, { type: 'uint16' }, { type: 'uint8' }, { type: 'bool' }] }] as const;
 
 /**
  * Moderation (hide a coin from the website; nothing changes on chain) and the owner's admin page. The server only
@@ -74,6 +78,18 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
     return c.json({ ok: true, coins: hiddenList() });
   });
 
+  /** Dollars per whole stock token, read from its Uniswap v3 pool right now. */
+  const stockUsd = async (address: string) => {
+    const s = stockQuote(address);
+    if (!s) throw new Error('saham tidak dikenal');
+    const [sqrtP] = await client.readContract({ abi: slot0Abi, address: s.pool, functionName: 'slot0' });
+    const usd = stockUsdFromSqrt(s, sqrtP);
+    if (!(usd > 0)) throw new Error('harga saham belum terbaca');
+    return usd;
+  };
+  /** Dollars as raw units of an 18-decimal token priced at `usd`, rounded to six digits after the point. */
+  const stockUnits = (dollars: number, usd: number) => BigInt(Math.round((dollars / usd) * 1e6)) * 10n ** 12n;
+
   app.get('/admin', (c) => c.html(ADMIN_HTML, 200, { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' }));
 
   app.get('/admin/state', async (c) => {
@@ -101,6 +117,22 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
       firstBuyLow: x.maxFirstBuyLow.toString(),
       firstBuyHigh: x.maxFirstBuyHigh.toString(),
     });
+    // three reads per stock, all in one call: the public RPCs refuse bursts
+    const reads = await client.multicall({
+      multicallAddress: XLAYER.multicall3,
+      allowFailure: true,
+      contracts: STOCK_QUOTES.flatMap((s) => [
+        { ...L, functionName: 'quoteConfig' as const, args: [s.address] as const },
+        { abi: caissonHookAbi, address: d.hook, functionName: 'platformFees' as const, args: [s.address] as const },
+        { abi: slot0Abi, address: s.pool, functionName: 'slot0' as const },
+      ]),
+    });
+    const stocks = STOCK_QUOTES.map((s, i) => {
+      const [cfg, fees, slot] = reads.slice(i * 3, i * 3 + 3) as { status: string; result?: unknown }[];
+      if (cfg!.status !== 'success' || fees!.status !== 'success') throw new Error(`setelan ${s.name} belum terbaca`);
+      const usd = slot!.status === 'success' ? stockUsdFromSqrt(s, (slot!.result as readonly bigint[])[0]!) : 0;
+      return { address: s.address, symbol: s.symbol, name: s.name, usd, ...q(cfg!.result as Parameters<typeof q>[0]), platformFees: String(fees!.result) };
+    });
     return c.json({
       network: net,
       chainId: await client.getChainId(),
@@ -115,6 +147,8 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
       treasury,
       okb: q(qOkb),
       usdc: q(qUsdc),
+      stocks,
+      stockUsd: STOCK_USD,
       platformFees: { okb: feeOkb.toString(), usdc: feeUsdc.toString() },
       plans: [p0, p1, p2].map(([duration, price]) => ({ duration, price: price.toString() })),
       hidden: hiddenList(),
@@ -153,6 +187,15 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
           if (bLow * 10n > mLow || bHigh * 10n > mHigh) throw new Error('batas beli pertama paling besar 10% dari market cap awal');
           return tx(d.launcher, 'Atur OKB', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [NATIVE, true, mLow, mHigh, bLow, bHigh] }));
         }
+        case 'setQuoteStock': {
+          // args: [stock address, on/off]. The dollar values are fixed; the units follow the stock's price right now.
+          const s = stockQuote(String(a[0] ?? ''));
+          if (!s) throw new Error('saham tidak dikenal');
+          if (a[1] !== true) return tx(d.launcher, `Matikan pasangan ${s.name}`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, false, 0n, 0n, 0n, 0n] }));
+          const usd = await stockUsd(s.address);
+          const u = (dollars: number) => stockUnits(dollars, usd);
+          return tx(d.launcher, `Pasangan ${s.name} (harga $${usd.toFixed(2)})`, encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'setQuote', args: [s.address, true, u(STOCK_USD.mcapLow), u(STOCK_USD.mcapHigh), u(STOCK_USD.firstBuyLow), u(STOCK_USD.firstBuyHigh)] }));
+        }
         case 'setPlan': {
           const id = Number(a[0]);
           if (![0, 1, 2].includes(id)) throw new Error('paket tidak dikenal');
@@ -165,8 +208,9 @@ export function adminRoutes({ app, client, d, net, DATA, writeAtomic, limited, i
           return tx(d.launcher, body.action === 'setKeeper' ? 'Ganti keeper' : 'Ganti treasury', encodeFunctionData({ abi: caissonLauncherAbi, functionName: body.action, args: [who] }));
         }
         case 'claimPlatformFees': {
+          const stock = stockQuote(String(a[0] ?? ''));
           const usdc = a[0] === 'usdc';
-          return tx(d.hook, `Tarik bagian CAISSON (${usdc ? 'USDC' : 'OKB'})`, encodeFunctionData({ abi: caissonHookAbi, functionName: 'claimPlatformFees', args: [usdc ? d.usdc : NATIVE] }));
+          return tx(d.hook, `Tarik bagian CAISSON (${stock ? stock.symbol : usdc ? 'USDC' : 'OKB'})`, encodeFunctionData({ abi: caissonHookAbi, functionName: 'claimPlatformFees', args: [stock ? stock.address : usdc ? d.usdc : NATIVE] }));
         }
         case 'acceptLauncher':
           return tx(d.launcher, 'Terima kepemilikan launcher', encodeFunctionData({ abi: caissonLauncherAbi, functionName: 'acceptOwnership' }));

@@ -6,9 +6,12 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useApi, useNow } from "@/lib/app/api";
 import { ago, clock, quoteAmount, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
+import { OFFICIAL_COIN, OFFICIAL_SPOT_SECONDS, OFFICIAL_SPOT_UNTIL } from "@/lib/app/official";
 import { useTint } from "@/lib/app/tint";
-import type { Boosts, Coin, Stats, TapeTrade } from "@/lib/app/types";
+import { GoldCheck } from "../GoldCheck";
+import type { Boosts, Coin, CoinDetail, Stats, TapeTrade } from "@/lib/app/types";
 import { coinHref } from "./coin";
+import { OfficialBadge } from "./Official";
 import { Ic } from "./icons";
 import { Ticket } from "./Ticket";
 import { Btn, Flash, Modal, QuoteLogo, Sk, Spark } from "./ui";
@@ -63,9 +66,21 @@ type PosterProps = {
   onBuy?: () => void;
   /** Shown inside the boost form: same poster, nothing to click. */
   preview?: boolean;
+  /** Our own official coin: marked as official, never as boosted, and it carries its address. */
+  house?: boolean;
 };
 
-export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }: PosterProps) {
+function SpotAddress({ a }: { a: string }) {
+  const t = useT();
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="a-spot-ca" aria-label={done ? t("Copied") : t("Copy address")} onClick={() => void navigator.clipboard?.writeText(a).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); })}>
+      <code>{a}</code><Ic n={done ? "check" : "copy"} />
+    </button>
+  );
+}
+
+export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview, house }: PosterProps) {
   const t = useT();
   const now = useNow(1);
   const tint = useTint(c.image);
@@ -82,7 +97,7 @@ export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }:
   const up = c.change24h >= 0;
   const chg = Math.abs(c.change24h);
   return (
-    <article className="a-spot" style={tint} ref={card} data-preview={preview || undefined}>
+    <article className="a-spot" style={tint} ref={card} data-preview={preview || undefined} data-house={house || undefined}>
       <i className="a-spot-edge" aria-hidden="true" />
       <div className="a-spot-in">
         <span className="a-spot-art" ref={art} aria-hidden="true">
@@ -93,7 +108,7 @@ export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }:
         {hit ? <i key={hit} className="a-spot-hit" data-side={last?.isBuy ? "buy" : "sell"} aria-hidden="true" /> : null}
 
         <div className="a-spot-top">
-          <span className="a-spot-tag"><Ic n="bolt" />{t("Boosted")}</span>
+          {house ? <span className="a-spot-tag"><GoldCheck size={16} />{t("Official CAISSON coin")}</span> : <span className="a-spot-tag"><Ic n="bolt" />{t("Boosted")}</span>}
           {queued ? <span className="a-spot-q">{t("{n} queued", { n: queued })}</span> : null}
           <span className="a-spot-time" data-soon={(!preview && now > 0 && left < 600) || undefined}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -106,6 +121,7 @@ export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }:
 
         <div className="a-spot-name">
           <h3>{c.name}</h3>
+          {preview || house ? null : <OfficialBadge c={c} />}
           <p>
             <QuoteLogo symbol={c.quoteSymbol} />${c.symbol}
             {last ? (
@@ -116,6 +132,7 @@ export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }:
               </span>
             ) : c.volume24hUsd > 0 ? <span className="a-swap"><em>{t("24h volume")}</em>{usd(c.volume24hUsd)}</span> : null}
           </p>
+          {house && OFFICIAL_COIN ? <SpotAddress a={OFFICIAL_COIN} /> : null}
         </div>
 
         <div className="a-spot-foot">
@@ -133,10 +150,10 @@ export function SpotPoster({ c, left, total, last, queued = 0, onBuy, preview }:
   );
 }
 
-function OpenSpot({ n, price, dense }: { n: number; price: string; dense?: boolean }) {
+function OpenSpot({ n, span = n, price, dense }: { n: number; span?: number; price: string; dense?: boolean }) {
   const t = useT();
   return (
-    <article className="a-spot-open" style={{ "--span": n } as CSSProperties}>
+    <article className="a-spot-open" style={{ "--span": span } as CSSProperties}>
       <Ic n="bolt" className="a-spot-bolt" />
       <div>
         <h3>{t("Your coin here")}</h3>
@@ -160,6 +177,10 @@ export function Spotlight({ manage }: { manage?: boolean }) {
   const [turn] = useState(() => Math.floor(Math.random() * 3));
   const live = [0, 1, 2].map((k) => (manage ? k : (k + turn) % 3)).flatMap((s) => boosts?.active.filter((b) => b.slot === s && b.coinInfo && (!now || Number(b.end) > now)).slice(0, 1) ?? []);
   const free = 3 - live.length;
+  // our own coin: a place of its own beside the paid slots, on the Board only, until its time is up
+  const wanted = !manage && OFFICIAL_COIN && OFFICIAL_SPOT_UNTIL && (!now || now < OFFICIAL_SPOT_UNTIL);
+  const { data: ours } = useApi<CoinDetail>(wanted ? `/coins/${OFFICIAL_COIN!.toLowerCase()}` : null, 8000);
+  const house = wanted && ours?.coin && !live.some((b) => b.coin.toLowerCase() === OFFICIAL_COIN!.toLowerCase()) ? ours.coin : null;
   const cheapest = boosts?.plans.filter((p) => p.price !== "0").map((p) => units(p.price, 18)).sort((a, b) => a - b)[0] ?? 0.1;
   return (
     <>
@@ -167,12 +188,22 @@ export function Spotlight({ manage }: { manage?: boolean }) {
         {manage ? null : (
           <div className="a-spothead">
             <h2 className="a-h2">{t("Spotlight")}</h2>
-            <span>{t("Boosted coins, paid placement")}</span>
+            <span>{house ? t("Our official coin and paid boosts") : t("Boosted coins, paid placement")}</span>
             <Btn size="s" icon="bolt" href="/app/boost">{t("Boost a coin")}</Btn>
           </div>
         )}
-        <div className="a-spots" data-none={(boosts && live.length === 0) || undefined}>
+        <div className="a-spots" data-none={(boosts && live.length === 0 && !house) || undefined} data-four={(house && live.length > 1) || undefined}>
           {!boosts ? [0, 1, 2].map((k) => <Sk key={k} h={248} r={24} />) : null}
+          {boosts && house ? (
+            <SpotPoster
+              house
+              c={house}
+              left={OFFICIAL_SPOT_UNTIL - now}
+              total={OFFICIAL_SPOT_SECONDS}
+              last={tape?.find((x) => x.coin.toLowerCase() === house.address.toLowerCase())}
+              onBuy={() => { setBuy(house); setOpen(true); }}
+            />
+          ) : null}
           {live.map((b) => (
             <SpotPoster
               key={b.id}
@@ -184,7 +215,7 @@ export function Spotlight({ manage }: { manage?: boolean }) {
               onBuy={() => { setBuy(b.coinInfo!); setOpen(true); }}
             />
           ))}
-          {boosts && free > 0 ? <OpenSpot n={free} price={String(cheapest)} dense={manage} /> : null}
+          {boosts && free > 0 ? <OpenSpot n={free} span={house ? Math.max(1, 2 - live.length) : free} price={String(cheapest)} dense={manage} /> : null}
         </div>
       </section>
       <Modal open={open} onClose={() => setOpen(false)} title={buy ? `${buy.name} · $${buy.symbol}` : ""}>

@@ -9,7 +9,7 @@ export type Coin = {
   volume: string; trades: number; buys: number; sells: number; taxTotal: string;
   creatorEarned: string; holdersEarned: string; burnEarned: string; platformEarned: string; buybackSpent: string; tokensBurned: string;
   graduatedAt: string | null; lastTradeAt: string;
-  quoteSymbol: "OKB" | "USDC"; spark: number[]; change24h: number; volume24h: string; trades24h: number; holders: number;
+  quoteSymbol: string; quoteName?: string; quoteKind?: "native" | "stable" | "stock"; quoteDecimals?: number; quoteUsd?: number; spark: number[]; change24h: number; volume24h: string; trades24h: number; holders: number;
   mcap: string; mcapUsd: number; priceUsd: number; volumeUsd: number; volume24hUsd: number; creatorEarnedUsd: number;
   graduated: boolean; progress: number; boostedUntil: string | null;
   // added by /api/x from the coin's metadata (and the creator's later profile edits on the coin page)
@@ -37,13 +37,13 @@ export type Stats = {
   okbUsd: number; coins: number; dividendCoins: number; boostRevenue: string; boostRevenueUsd: number; trades: number; holderPositions: number;
   volumeUsd: number; taxUsd: number; creatorEarnedUsd: number; holdersEarnedUsd: number; burnEarnedUsd: number; platformEarnedUsd: number;
   volume24hUsd: number; trades24h: number; series: { t: number; volumeUsd: number; launches: number }[];
-  perQuote: { id: string; coins: number; trades: number; volume: string; taxTotal: string; creatorEarned: string; holdersEarned: string; burnEarned: string; platformEarned: string }[];
+  perQuote: { id: string; symbol?: string; kind?: "native" | "stable" | "stock"; decimals?: number; usd?: number; coins: number; trades: number; volume: string; taxTotal: string; creatorEarned: string; holdersEarned: string; burnEarned: string; platformEarned: string }[];
 };
 
 export type Terms = {
   now: string; platformShareBps: number; scheduled: { bps: number; effectiveAt: string } | null; paused: boolean;
   treasury: Hex | null; keeper: Hex | null;
-  quotes: { quote: Hex; symbol: string; enabled: boolean | null; mcapLow: string | null; mcapHigh: string | null; firstBuyLow: string | null; firstBuyHigh: string | null }[];
+  quotes: { quote: Hex; symbol: string; name?: string; kind?: "native" | "stable" | "stock"; decimals?: number; usd?: number; enabled: boolean | null; mcapLow: string | null; mcapHigh: string | null; firstBuyLow: string | null; firstBuyHigh: string | null }[];
   limits: { maxPlatformBps: number; increaseDelaySeconds: number; taxBps: number[]; snipeWindowSeconds: number; snipeMaxShare: number };
   history: { id: string; kind: "CHANGED" | "SCHEDULED" | "CANCELLED"; bps: number; effectiveAt: string | null; timestamp: string; txHash: Hex }[];
   contracts: { launcher: Hex; hook: Hex; boost: Hex; poolManager: Hex };

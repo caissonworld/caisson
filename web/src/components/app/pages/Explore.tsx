@@ -15,7 +15,7 @@ export function Explore() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("trending");
-  const [quote, setQuote] = useState<"all" | "okb" | "usdc">("all");
+  const [quote, setQuote] = useState<"all" | "okb" | "usdc" | "stock">("all");
   const [cat, setCat] = useState<"all" | "meme" | "ai" | "defi" | "other">("all");
   const [view, setView] = useState<"grid" | "rows">("grid");
   const [limit, setLimit] = useState(48);
@@ -50,7 +50,7 @@ export function Explore() {
         />
         <div className="a-right">
           <Select value={cat} onChange={setCat} prefix={t("Category")} options={[{ value: "all", label: t("All") }, { value: "meme", label: t("Meme") }, { value: "ai", label: "AI" }, { value: "defi", label: "DeFi" }, { value: "other", label: t("Other") }]} />
-          <Select value={quote} onChange={setQuote} prefix={t("Pair")} options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }]} />
+          <Select value={quote} onChange={setQuote} prefix={t("Pair")} options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }, { value: "stock", label: t("Stocks") }]} />
           <Select value={sort} onChange={setSort} prefix={t("Sort")} align="right" options={[{ value: "trending", label: t("Trending") }, { value: "new", label: t("Newest") }, { value: "mcap", label: t("Market cap") }, { value: "volume", label: t("Volume") }, { value: "ath", label: t("All-time high") }]} />
           <div className="a-viewtog" role="group" aria-label={t("View")}>
             <button type="button" aria-pressed={view === "grid"} aria-label={t("Cards")} onClick={() => setView("grid")}><Ic n="grid" /></button>

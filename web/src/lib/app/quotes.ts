@@ -34,11 +34,11 @@ export const isNative = (quote: string) => quote.toLowerCase() === NATIVE;
 /** USDC has 6 decimals; OKB and the stock tokens have 18. */
 export const quoteDecimals = (quote: string) => (isNative(quote) || STOCK.has(quote.toLowerCase()) ? 18 : 6);
 export const quoteSymbol = (quote: string) => (isNative(quote) ? "OKB" : (stockQuote(quote)?.symbol ?? "USDC"));
-/** The logo of a quote asset by its symbol. Stock logos come from the same cache the Trade page uses. */
+/** The logo of a quote asset by its symbol. Stock logos are files of our own site (public/assets/logos/stocks). */
 /** Stock tokens that had no published logo on 2026-12-30: they show their issuer's (xStocks) until one exists. */
 const NO_LOGO = new Set(["wGMEx", "wQQQx"]);
 export const quoteLogo = (symbol: string) => {
   const s = BY_SYMBOL.get(symbol);
   if (NO_LOGO.has(symbol)) return "/assets/logos/xstocks.png";
-  return s ? `/api/x/market/logo/${s.address}` : symbol === "USDC" ? "/assets/logos/usdc.svg" : "/assets/logos/okb.png";
+  return s ? `/assets/logos/stocks/${symbol}.${symbol === "wSPCXx" ? "webp" : "png"}` : symbol === "USDC" ? "/assets/logos/usdc.svg" : "/assets/logos/okb.png";
 };

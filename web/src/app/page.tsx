@@ -8,20 +8,21 @@ import { Clicks, MiniBar } from "@/components/Nav";
 import { Reveal } from "@/components/Reveal";
 import { Tools } from "@/components/Tools";
 import { Wall } from "@/components/Wall";
-import { liveTape } from "@/lib/data";
+import { liveTape, openStocks } from "@/lib/data";
 import { EXAMPLE_TAPE } from "@/lib/tape";
 
 /** Landing: 7 sections including the footer, plus the thin "built with" strip under the hero. */
 export default async function Home() {
-  const live = await liveTape(); // null when the indexer or the hidden list is not reachable
+  // live is null when the indexer or the hidden list is not reachable; stocks is empty while none is open
+  const [live, stocks] = await Promise.all([liveTape(), openStocks()]);
   return (
     <>
       <Hero />
       <MiniBar />
       <main>
-        <BuiltWith />
-        <Launch />
-        <Earn tape={live ?? EXAMPLE_TAPE} live={!!live} />
+        <BuiltWith stocks={stocks.length > 0} />
+        <Launch stocks={stocks} />
+        <Earn tape={live ?? EXAMPLE_TAPE} live={!!live} stock={stocks[0]?.symbol} />
         <Wall />
         <Custody />
         <Tools />

@@ -2,7 +2,9 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { Icon } from "./Icons";
 import { T, TH } from "./Lang";
-import { useStocksOpen } from "@/lib/stocks-open";
+import { QuoteImg } from "./QuoteImg";
+import Link from "next/link";
+import type { OpenStock } from "@/lib/data";
 
 type Trade = { at: number; buy: boolean; amt: string; who: string; fee: string; mcap: string; pct: string; hold: number };
 const TRADES: Trade[] = [
@@ -17,7 +19,7 @@ const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const v = (n: number) => ({ "--i": n }) as CSSProperties;
 
 /** 2. Launch: the phone fills the form by itself, launches, then the coin goes live and trades come in. */
-export function Launch() {
+export function Launch({ stocks }: { stocks: OpenStock[] }) {
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -105,15 +107,31 @@ export function Launch() {
     return () => { io.disconnect(); run++; };
   }, []);
 
-  return <LaunchMarkup root={root} />;
+  return <LaunchMarkup root={root} stocks={stocks} />;
 }
 
-/** Its own component, so the answer from the launcher never re-renders the phone while it plays. */
-function PairWords() {
-  return <T k={useStocksOpen() ? "s2.c1s" : "s2.c1"} />;
+const price = (n: number) => "$" + (n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toFixed(2));
+
+/** The stocks a coin can be priced in today; each one opens the launch form with that pair already chosen. */
+function StockPairs({ stocks }: { stocks: OpenStock[] }) {
+  return (
+    <div className="stockp rv" style={v(2)}>
+      <p><T k="s2.stocks" /></p>
+      <ul>
+        {stocks.map((s) => (
+          <li key={s.address}>
+            <Link href={`/app/launch?pair=${s.address}`} prefetch={false}>
+              <QuoteImg symbol={s.symbol} />
+              <span><b>{s.name}</b><small>{price(s.usd)}</small></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
+function LaunchMarkup({ root, stocks }: { root: RefObject<HTMLElement | null>; stocks: OpenStock[] }) {
   return (
     <section className="slab launch" id="launch" ref={root}>
       <div className="launch-copy">
@@ -122,11 +140,12 @@ function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
           <p className="lede"><T k="s2.lede" /></p>
         </div>
         <ul className="touch rv" style={v(1)}>
-          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" /><span><PairWords /></span></li>
+          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" />{stocks[0] && <QuoteImg symbol={stocks[0].symbol} />}<span><T k={stocks.length ? "s2.c1s" : "s2.c1"} /></span></li>
           <li data-chip="uni"><img className="g" src="/assets/logos/uniswap.svg" alt="" /><span><T k="s2.c2" /></span></li>
           <li data-chip="xl"><img src="/assets/logos/xlayer.png" alt="" /><span><T k="s2.c3" /></span></li>
         </ul>
-        <dl className="facts3 rv" style={v(2)}>
+        {stocks.length > 0 && <StockPairs stocks={stocks} />}
+        <dl className="facts3 rv" style={v(3)}>
           <div><dt>1</dt><dd><T k="s2.f1" /></dd></div>
           <div><dt>$0</dt><dd><T k="s2.f2" /></dd></div>
           <div><dt>≈$0.001</dt><dd><T k="s2.f3" /></dd></div>
@@ -143,7 +162,7 @@ function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
                 <span>9:41</span>
                 <svg viewBox="0 0 24 12"><rect x=".7" y=".7" width="20" height="10.6" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" opacity=".5" /><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.6" fill="currentColor" /><rect x="21.8" y="4" width="1.6" height="4" rx=".8" fill="currentColor" opacity=".5" /></svg>
               </div>
-              <FormView />
+              <FormView stock={stocks[0]} />
               <CoinView />
             </div>
           </div>
@@ -153,7 +172,7 @@ function LaunchMarkup({ root }: { root: RefObject<HTMLElement | null> }) {
   );
 }
 
-function FormView() {
+function FormView({ stock }: { stock?: OpenStock }) {
   return (
     <div className="view view-form">
       <div className="abar"><img src="/assets/logos/caisson-mark.svg" alt="" /><span>Launch</span><span className="wal"><img src="/assets/logos/rabby.svg" alt="" />0x71…c4E2</span></div>
@@ -164,7 +183,7 @@ function FormView() {
           <div className="inp" data-f="tick"><small>Ticker</small><i /><u /></div>
         </div>
       </div>
-      <div className="f-row"><span>Pair</span><div className="seg seg-pair"><b /><span><img src="/assets/logos/okb.png" alt="" />OKB</span><span><img src="/assets/logos/usdc.svg" alt="" />USDC</span></div></div>
+      <div className="f-row"><span>Pair</span><div className={stock ? "seg seg-pair three" : "seg seg-pair"}><b /><span><img src="/assets/logos/okb.png" alt="" />OKB</span><span><img src="/assets/logos/usdc.svg" alt="" />USDC</span>{stock && <span><QuoteImg symbol={stock.symbol} />{stock.name}</span>}</div></div>
       <div className="f-row"><span>Start market cap</span><div className="seg seg-mcap"><b /><span>≈ $3K</span><span>≈ $5K</span></div></div>
       <div className="f-row"><span>Type</span><div className="seg seg-type"><b /><span>Standard</span><span>Dividend</span></div></div>
       <div className="f-row"><span>Trade tax</span><div className="tax"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><em>%</em></div></div>

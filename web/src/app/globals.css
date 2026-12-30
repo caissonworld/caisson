@@ -158,6 +158,19 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
 .touch img+img{margin-left:-14px;box-shadow:0 0 0 2px var(--ink);transition:box-shadow 300ms ease}
 .touch li.hot img+img{box-shadow:0 0 0 2px #fff}
 .touch li.hot{background:#fff;color:var(--ink);transform:translateY(-3px)}
+.launch-copy:has(.stockp){gap:clamp(32px,2.9vw,44px)}
+.launch-copy:has(.stockp) .touch{flex-flow:row wrap}
+.launch-copy:has(.stockp)+.stage .phone-wrap{top:max(44px,calc(50% - 342px*var(--ps)))}
+.stockp p{font-size:14.5px;opacity:.68}
+.stockp ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:6px;margin-top:12px}
+.stockp a{display:flex;align-items:center;gap:9px;height:48px;padding:0 10px 0 9px;border-radius:14px;background:rgba(20,14,10,.065);color:inherit;transition:background-color 180ms ease,transform 160ms var(--ease-out)}
+.stockp a:active{transform:scale(.97)}
+.stockp a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.stockp img{flex:none;width:28px;height:28px;border-radius:50%;background:#fff;object-fit:cover}
+.stockp a>span{display:grid;min-width:0;line-height:1.2}
+.stockp b{font-size:13px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.stockp small{margin-top:2px;font-family:var(--mono);font-size:12px;opacity:.66}
+@media (hover:hover) and (pointer:fine){.stockp a:hover{background:#fff}}
 .phone-wrap{position:absolute;left:50%;top:44px;width:330px;height:684px;margin-left:-165px;transform:scale(var(--ps));transform-origin:top center}
 .phone{width:100%;height:100%;padding:10px;border-radius:54px;background:#0a0807;box-shadow:0 0 0 1.5px #40362f,inset 0 0 0 1.5px #2a231e,0 50px 80px -30px rgba(60,22,4,.7),0 18px 30px -12px rgba(60,22,4,.45)}
 .screen{position:relative;height:100%;border-radius:44px;background:var(--bg);color:var(--cream);overflow:hidden;font-size:13px;line-height:1.3}
@@ -188,6 +201,9 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
 .f-row>span{opacity:.62}
 .seg{position:relative;display:grid;grid-template-columns:1fr 1fr;width:176px;height:38px;padding:3px;border-radius:99px;background:var(--umber)}
 .seg b{position:absolute;left:3px;top:3px;bottom:3px;width:calc(50% - 3px);border-radius:99px;background:var(--cream);opacity:0;transform:scale(.94);transition:opacity 220ms var(--ease-out),transform 280ms var(--ease-out)}
+.seg.three{grid-template-columns:repeat(3,1fr);width:238px}
+.seg.three span{gap:5px;font-size:12px}
+.seg.three b{width:calc((100% - 6px)/3)}
 .seg span{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:12.5px;transition:color 200ms ease}
 .seg img{width:17px;height:17px;border-radius:50%}
 .s-pair .seg-pair b,.s-mcap .seg-mcap b{opacity:1;transform:none}
@@ -239,7 +255,7 @@ h2{font-weight:600;font-size:clamp(36px,5.3vw,88px);line-height:.96;letter-spaci
   .stage{min-height:730px;--ps:.94}
   .plinth{left:0;top:30%;border-top-right-radius:var(--r)}
   .stage .example{bottom:auto;top:calc(30% + 14px);right:14px}
-  .phone-wrap{top:20px}
+  .phone-wrap,.launch-copy:has(.stockp)+.stage .phone-wrap{top:20px}
 }
 @media (prefers-reduced-motion:reduce){
   .phone[data-live] .c-chart svg{transition:none}

@@ -1,8 +1,8 @@
 // Server only: imported by the page (a server component), never by client code.
 import { INDEXER_URL, SERVER_URL } from "./config";
+import { quoteDecimals, quoteSymbol, STOCK_QUOTES } from "./app/quotes";
 import { fmtAmt, fmtFee, type TapeItem } from "./tape";
 
-const NATIVE = "0x0000000000000000000000000000000000000000";
 const T = 1500; // ms; the page never waits long for a sleeping backend
 
 type Trade = {
@@ -10,9 +10,9 @@ type Trade = {
   coinInfo: { symbol: string; metadataUri: string; quote: string };
 };
 
-async function get<J>(url: string): Promise<J | null> {
+async function get<J>(url: string, ms = T): Promise<J | null> {
   try {
-    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(T) });
+    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ms) });
     return r.ok ? ((await r.json()) as J) : null;
   } catch {
     return null;
@@ -33,6 +33,31 @@ const imgPath = (u: unknown) => {
   return m ? `/api/x/img/${m[1]}` : null;
 };
 
+/** A tokenised stock the launcher allows as a pair right now, with its dollar price. */
+export type OpenStock = { address: string; symbol: string; name: string; usd: number };
+
+type Terms = { quotes?: { quote: string; enabled: boolean; usd: number | null }[] };
+const FRESH = 60_000;
+let known: { at: number; list: OpenStock[] } | null = null;
+let asking: Promise<void> | null = null;
+
+/**
+ * Stocks open for launches, read from the launcher through our indexer. The answer is kept for a minute and refreshed
+ * behind the visitor, so only the very first visit after a restart waits. No answer yet = no stock is mentioned.
+ */
+export async function openStocks(): Promise<OpenStock[]> {
+  if (!known || Date.now() - known.at > FRESH) {
+    asking ??= get<Terms>(`${INDEXER_URL}/terms`, 8000).then((t) => {
+      if (!Array.isArray(t?.quotes)) return;
+      const open = new Map(t.quotes.filter((q) => q.enabled && q.usd).map((q) => [String(q.quote).toLowerCase(), Number(q.usd)]));
+      const list = STOCK_QUOTES.flatMap((s) => (open.has(s.address) ? [{ address: s.address, symbol: s.symbol, name: s.name, usd: open.get(s.address)! }] : []));
+      known = { at: Date.now(), list };
+    }).finally(() => { asking = null; });
+    if (!known) await Promise.race([asking, new Promise((ok) => setTimeout(ok, T))]);
+  }
+  return known?.list ?? [];
+}
+
 /**
  * Latest trades for the earnings tape, from our own indexer.
  * Hidden coins are removed; if the hidden list cannot be read, nothing live is shown (the example set is used).
@@ -52,8 +77,9 @@ export async function liveTape(): Promise<TapeItem[] | null> {
   const img = new Map(hashes.map((h, n) => [h, imgPath(metas[n]?.image)]));
 
   return rows.map((t) => {
-    const q = String(t.coinInfo?.quote).toLowerCase() === NATIVE ? "okb" : "usdc";
-    const dec = q === "okb" ? 18 : 6;
+    const quote = String(t.coinInfo?.quote);
+    const q = quoteSymbol(quote);
+    const dec = quoteDecimals(quote);
     return {
       img: img.get(metaHash(t.coinInfo?.metadataUri) ?? "") ?? null,
       sym: String(t.coinInfo?.symbol || "?").slice(0, 12),

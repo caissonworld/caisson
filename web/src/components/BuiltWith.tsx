@@ -21,7 +21,7 @@ const ITEMS: Item[] = [
 ];
 
 /** Between the hero and section 2: a slow running line of everyone CAISSON is built with. */
-export function BuiltWith() {
+export function BuiltWith({ stocks }: { stocks: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [run, setRun] = useState(false);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function BuiltWith() {
         <li key={`${copy}-${it.name}`}>
           <img className={it.glyph ? "g" : undefined} src={it.logo} alt="" width={40} height={40} />
           <b>{it.name}</b>
-          {it.soon && <em><T k="bw.soon" /></em>}
+          {it.soon && !(stocks && it.name === "xStocks") && <em><T k="bw.soon" /></em>}
         </li>
       ))}
     </ul>

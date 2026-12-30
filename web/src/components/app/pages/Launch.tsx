@@ -76,6 +76,15 @@ export function Launch() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  // a link from the landing (/app/launch?pair=0x…) opens the form with that stock chosen, if the launcher allows it
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !terms) return;
+    asked.current = true;
+    const want = stockQuote(new URLSearchParams(window.location.search).get("pair"));
+    if (want && terms.quotes.some((q) => q.enabled && q.quote.toLowerCase() === want.address)) setPair(want.address);
+  }, [terms]);
+
   const usdc = pair === "usdc";
   const stock = stockQuote(pair);
   const quote = stock ? (stock.address as Hex) : usdc ? d.usdc : NATIVE;

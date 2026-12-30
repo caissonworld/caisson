@@ -4,7 +4,7 @@ import type { TapeItem } from "@/lib/tape";
 import { Icon } from "./Icons";
 import { T, useLang } from "./Lang";
 import { tr } from "@/lib/i18n";
-import { useStocksOpen } from "@/lib/stocks-open";
+import { QuoteImg } from "./QuoteImg";
 
 const STOPS = [1, 2, 3, 5, 7.5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000];
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -46,7 +46,7 @@ function Pick<V extends string | number>({ id, labelledBy, value, options, onCha
 }
 
 /** 3. Earn: open floor, no box. The number is the headline; the tape shows trades paying their creators. */
-export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
+export function Earn({ tape, live, stock }: { tape: TapeItem[]; live: boolean; stock?: string }) {
   const [i, setI] = useState(9);
   const [tax, setTax] = useState(3);
   const [type, setType] = useState<CoinType>("standard");
@@ -55,7 +55,6 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
   // CAISSON's share for coins launched now, read from the launcher contract through our indexer (null until it answers)
   const { lang } = useLang();
   const [bps, setBps] = useState<number | null>(null);
-  const stocks = useStocksOpen();
   useEffect(() => {
     let alive = true;
     fetch("/api/x/terms").then((r) => r.json()).then((j: { platformShareBps?: number }) => { if (alive && typeof j.platformShareBps === "number") setBps(j.platformShareBps); }).catch(() => {});
@@ -72,14 +71,14 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
       <div className="earn-in">
         <div className="earn-head rv">
           <h2><T k="s3.h" /></h2>
-          <p className="lede"><T k={stocks ? "s3.ledeS" : "s3.lede"} /></p>
+          <p className="lede"><T k={stock ? "s3.ledeS" : "s3.lede"} /></p>
         </div>
         <div className="earn-out rv" style={d(120)}>
           <output className="earn-num" htmlFor="vol">{usd(total)}</output>
           <div className="earn-sub">
             <span className="per"><T k="s3.per" /></span>
-            <span className="coins"><img src="/assets/logos/okb.png" alt="OKB" /><img src="/assets/logos/usdc.svg" alt="USDC" /></span>
-            <span><T k="s3.paid" /></span>
+            <span className="coins"><img src="/assets/logos/okb.png" alt="OKB" /><img src="/assets/logos/usdc.svg" alt="USDC" />{stock && <QuoteImg symbol={stock} />}</span>
+            <span><T k={stock ? "s3.paidS" : "s3.paid"} /></span>
             <span className="example"><T k="ex" /></span>
           </div>
         </div>
@@ -115,8 +114,6 @@ export function Earn({ tape, live }: { tape: TapeItem[]; live: boolean }) {
   );
 }
 
-const QUOTE_LOGO = { okb: "/assets/logos/okb.png", usdc: "/assets/logos/usdc.svg" } as const;
-
 /** Full-bleed tape. Live trades from our indexer when it answers, otherwise the example set. */
 function Tape({ items, live }: { items: TapeItem[]; live: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -138,9 +135,9 @@ function Tape({ items, live }: { items: TapeItem[]; live: boolean }) {
           {t.img ? <img src={t.img} alt="" /> : <span className="coin-ph" />}
           <b>{t.sym}</b>
           <span className={t.buy ? "buy" : "sell"}><T k={t.buy ? "tape.buy" : "tape.sell"} /></span>
-          <span className="q">{t.amt}<img src={QUOTE_LOGO[t.quote]} alt="" /></span>
+          <span className="q">{t.amt}<QuoteImg symbol={t.quote} /></span>
           <Icon id="i-arrow" />
-          <em className="q">+{t.fee}<img src={QUOTE_LOGO[t.quote]} alt="" /></em>
+          <em className="q">+{t.fee}<QuoteImg symbol={t.quote} /></em>
           <small><T k={live ? "tape.tax" : "tape.to"} /></small>
         </li>
       ))}

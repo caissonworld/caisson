@@ -46,7 +46,7 @@ function Pick<V extends string | number>({ id, labelledBy, value, options, onCha
 }
 
 /** 3. Earn: open floor, no box. The number is the headline; the tape shows trades paying their creators. */
-export function Earn({ tape, live, stock }: { tape: TapeItem[]; live: boolean; stock?: string }) {
+export function Earn({ tape, live, stock, meme }: { tape: TapeItem[]; live: boolean; stock?: string; meme?: string }) {
   const [i, setI] = useState(9);
   const [tax, setTax] = useState(3);
   const [type, setType] = useState<CoinType>("standard");
@@ -71,14 +71,14 @@ export function Earn({ tape, live, stock }: { tape: TapeItem[]; live: boolean; s
       <div className="earn-in">
         <div className="earn-head rv">
           <h2><T k="s3.h" /></h2>
-          <p className="lede"><T k={stock ? "s3.ledeS" : "s3.lede"} /></p>
+          <p className="lede"><T k={meme ? "s3.ledeM" : stock ? "s3.ledeS" : "s3.lede"} /></p>
         </div>
         <div className="earn-out rv" style={d(120)}>
           <output className="earn-num" htmlFor="vol">{usd(total)}</output>
           <div className="earn-sub">
             <span className="per"><T k="s3.per" /></span>
-            <span className="coins"><img src="/assets/logos/okb.png" alt="OKB" /><img src="/assets/logos/usdc.svg" alt="USDC" />{stock && <QuoteImg symbol={stock} />}</span>
-            <span><T k={stock ? "s3.paidS" : "s3.paid"} /></span>
+            <span className="coins"><img src="/assets/logos/okb.png" alt="OKB" /><img src="/assets/logos/usdc.svg" alt="USDC" />{stock && <QuoteImg symbol={stock} />}{meme && <QuoteImg symbol={meme} />}</span>
+            <span><T k={meme ? "s3.paidM" : stock ? "s3.paidS" : "s3.paid"} /></span>
             <span className="example"><T k="ex" /></span>
           </div>
         </div>

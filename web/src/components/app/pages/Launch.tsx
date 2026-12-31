@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { parseEventLogs, parseUnits, type Hex } from "viem";
 import { api, useApi } from "@/lib/app/api";
 import { erc20Abi, launcherAbi, NATIVE } from "@/lib/app/chain";
-import { amount as fmtAmount, bps, units, usd } from "@/lib/app/format";
+import { amount as fmtAmount, bps, price, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
-import { STOCK_QUOTES, stockQuote } from "@/lib/app/quotes";
+import { MEME_QUOTES, memeQuote, STOCK_QUOTES, stockQuote, tokenQuote } from "@/lib/app/quotes";
 import type { Stats, Terms } from "@/lib/app/types";
 import { Ic } from "../icons";
 import { toast } from "../toast";
@@ -57,7 +57,7 @@ export function Launch() {
   const [dividend, setDividend] = useState(false);
   const [holderPct, setHolderPct] = useState(50);
   const [burnPct, setBurnPct] = useState(0);
-  const [pair, setPair] = useState("okb"); // "okb", "usdc", or the address of a stock token
+  const [pair, setPair] = useState("okb"); // "okb", "usdc", or the address of a stock token or a meme coin
   const [tier, setTier] = useState<0 | 1>(0);
   const [tax, setTax] = useState(3);
   const [antiSnipe, setAntiSnipe] = useState(true);
@@ -76,29 +76,30 @@ export function Launch() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  // a link from the landing (/app/launch?pair=0x…) opens the form with that stock chosen, if the launcher allows it
+  // a link from the landing (/app/launch?pair=0x…) opens the form with that pair chosen, if the launcher allows it
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current || !terms) return;
     asked.current = true;
-    const want = stockQuote(new URLSearchParams(window.location.search).get("pair"));
+    const want = tokenQuote(new URLSearchParams(window.location.search).get("pair"));
     if (want && terms.quotes.some((q) => q.enabled && q.quote.toLowerCase() === want.address)) setPair(want.address);
   }, [terms]);
 
   const usdc = pair === "usdc";
-  const stock = stockQuote(pair);
-  const quote = stock ? (stock.address as Hex) : usdc ? d.usdc : NATIVE;
+  const stock = stockQuote(pair), meme = memeQuote(pair), token = stock ?? meme;
+  const quote = token ? (token.address as Hex) : usdc ? d.usdc : NATIVE;
   const erc20 = quote !== NATIVE;
-  const sym = stock ? stock.symbol : usdc ? "USDC" : "OKB";
+  const sym = token ? token.symbol : usdc ? "USDC" : "OKB";
   const dec = usdc ? 6 : 18;
   const okb = stats?.okbUsd ?? 0;
   const cfg = terms?.quotes.find((q) => q.quote.toLowerCase() === quote.toLowerCase());
-  const k = stock ? (cfg?.usd ?? 0) : usdc ? 1 : okb;
-  // stock pairs the launcher allows right now, with their live prices (none allowed = the choice is not shown)
-  const stocks = STOCK_QUOTES.flatMap((s) => {
+  const k = token ? (cfg?.usd ?? 0) : usdc ? 1 : okb;
+  // stock and meme pairs the launcher allows right now, with their live prices (none allowed = the choice is not shown)
+  const openNow = <Q extends { address: string }>(list: readonly Q[]) => list.flatMap((s) => {
     const q = terms?.quotes.find((x) => x.quote.toLowerCase() === s.address && x.enabled);
     return q ? [{ ...s, usd: q.usd ?? 0 }] : [];
   });
+  const stocks = openNow(STOCK_QUOTES), memes = openNow(MEME_QUOTES);
   const mcaps = [units(cfg?.mcapLow, dec), units(cfg?.mcapHigh, dec)];
   const caps = [units(cfg?.firstBuyLow, dec), units(cfg?.firstBuyHigh, dec)];
   const mcap = mcaps[tier] ?? 0, cap = caps[tier] ?? 0;
@@ -303,7 +304,7 @@ export function Launch() {
             <div className="a-fs-head"><h2 className="a-h2">{t("The market")}</h2></div>
             <div className="a-field">
               <span className="a-label">{t("Priced in")}</span>
-              <div className="a-opts" data-n3={stocks.length ? "" : undefined}>
+              <div className="a-opts" data-n3={!!stocks.length !== !!memes.length ? "" : undefined}>
                 <button type="button" className="a-opt" aria-pressed={pair === "okb"} onClick={() => { setPair("okb"); setFirstBuy(""); }}>
                   <b><QuoteLogo symbol="OKB" />OKB</b><span>{t("X Layer's own coin. Buyers need nothing else.")}</span>
                 </button>
@@ -313,6 +314,11 @@ export function Launch() {
                 {stocks.length ? (
                   <button type="button" className="a-opt" aria-pressed={!!stock} onClick={() => { if (!stock) { setPair(stocks[0]!.address); setFirstBuy(""); } }}>
                     <b><span className="a-qstack">{stocks.slice(0, 3).map((s) => <QuoteLogo key={s.address} symbol={s.symbol} />)}</span>{t("A stock")}</b><span>{t("Pair your coin with a tokenised stock. You and holders are paid in it.")}</span>
+                  </button>
+                ) : null}
+                {memes.length ? (
+                  <button type="button" className="a-opt" aria-pressed={!!meme} onClick={() => { if (!meme) { setPair(memes[0]!.address); setFirstBuy(""); } }}>
+                    <b><span className="a-qstack">{memes.slice(0, 3).map((s) => <QuoteLogo key={s.address} symbol={s.symbol} />)}</span>{t("A meme coin")}</b><span>{t("Pair your coin with a meme coin of X Layer. You and holders are paid in it.")}</span>
                   </button>
                 ) : null}
               </div>
@@ -326,6 +332,18 @@ export function Launch() {
                     ))}
                   </div>
                   <p className="a-hint">{t("Buyers can still pay with OKB: it is swapped into {q} on the way in. {q} is a token issued by a third party, not by CAISSON; its issuer decides who may hold it and can pause or freeze it.", { q: stock.symbol })}</p>
+                </>
+              ) : null}
+              {meme ? (
+                <>
+                  <div className="a-stocks" role="group" aria-label={t("A meme coin")}>
+                    {memes.map((s) => (
+                      <button key={s.address} type="button" aria-pressed={meme.address === s.address} onClick={() => { setPair(s.address); setFirstBuy(""); }}>
+                        <QuoteLogo symbol={s.symbol} /><b>{s.symbol}</b><small className="a-mono">{s.usd ? price(s.usd) : s.name}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="a-hint">{t("Buyers can still pay with OKB: it is swapped into {q} on the way in. {q} is made by others, not by CAISSON. Its price can rise or fall fast, and your coin's dollar price moves with it.", { q: meme.symbol })} {t("The {q} pool keeps about {p}% each time OKB is swapped into it or back.", { q: meme.symbol, p: meme.poolFee })}</p>
                 </>
               ) : null}
             </div>

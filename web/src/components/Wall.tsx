@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icons";
-import { T, TH } from "./Lang";
+import { T, TH, useLang } from "./Lang";
+import { tr } from "@/lib/i18n";
 
 /**
  * 4. Set in concrete: one long wall. On landscape screens it is pinned and vertical scroll walks it sideways
  * (transform only, one rAF per frame); on phones, portrait screens and with reduced motion it is a native swipe.
  */
-export function Wall() {
+export function Wall({ share }: { share: number | null }) {
+  const { lang } = useLang();
   const wallRef = useRef<HTMLElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -74,7 +76,7 @@ export function Wall() {
             <div className="panel p-a"><span className="eng">1,000,000,000</span><p><TH k="s4.a" /></p></div>
             <div className="panel p-b"><span className="eng">∞</span><p><TH k="s4.b" /></p></div>
             <div className="panel p-c"><span className="eng">0</span><p><TH k="s4.c" /></p></div>
-            <div className="panel p-d"><span className="eng">20%</span><p><TH k="s4.d" /></p></div>
+            <div className="panel p-d"><span className="eng">20%</span><p><TH k="s4.d" /> {share !== null && tr(lang, "s4.d.now").replace("{p}", `${share / 100}%`)} <T k="s4.d.wait" /></p></div>
           </div>
         </div>
         <div className="wall-prog" aria-hidden="true"><i ref={barRef} /></div>

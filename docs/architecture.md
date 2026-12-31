@@ -6,7 +6,7 @@ screen. A user's transactions are always signed in the user's own wallet.
 - [Overview](#overview)
 - [Life of a launch](#life-of-a-launch)
 - [Life of a trade](#life-of-a-trade)
-- [Stock pairs](#stock-pairs)
+- [Stock and meme pairs](#stock-and-meme-pairs)
 - [Buyback and burn](#buyback-and-burn)
 - [Tokens launched elsewhere](#tokens-launched-elsewhere)
 - [Images and metadata](#images-and-metadata)
@@ -84,7 +84,8 @@ during the swap and none can make it fail.
 
 The split of each tax payment, in order:
 
-1. CAISSON's share, as it was on the day the coin launched. It is 0% today.
+1. CAISSON's share, as it was when the coin launched: 0% for coins launched before 2 January 2027 (00:16:50 UTC), 15% of
+   the tax for coins launched after that.
 2. For dividend coins, the holders' part. Every balance of 1,000 coins or more earns, except the pool and the
    contracts themselves.
 3. For dividend coins, the burn reserve, if the creator set one.
@@ -96,7 +97,7 @@ swaps if needed, and refuses it above 1% of the supply.
 Anyone can open another pool for the same coin, for example on Uniswap v2. The hook does not see those trades, so they
 are not taxed.
 
-## Stock pairs
+## Stock and meme pairs
 
 [`shared/quotes.ts`](../shared/quotes.ts) lists the 12 stock tokens with the Uniswap v3 pool that prices each one in
 dollars. Every token listed there had about $150,000 or more in that pool when it was added.
@@ -106,6 +107,10 @@ dollars. Every token listed there had about $150,000 or more in that pool when i
 - **Prices.** The indexer reads all the pools in one call and converts trades, volumes and market caps to dollars.
 - **Paying with OKB.** The app builds one Universal Router transaction: OKB to a stablecoin, to the stock, to the coin.
   Selling runs the other way. If the minimum is not reached at the end, all of it is undone.
+
+Meme coins work the same way, listed in the same file with their deepest pool against OKB. Their dollar price is the pool's
+price in OKB times the price of OKB, and the route is one step shorter: OKB to the meme coin, to the coin. Their price moves
+faster than a stock's, so the admin page marks a pair whose opening amount is more than 25% off.
 
 ## Buyback and burn
 
@@ -137,7 +142,7 @@ Amounts are strings in the smallest unit of their token: 18 decimals for coins, 
 
 | Route | Returns |
 | --- | --- |
-| `GET /coins` | Coins. Accepts filters (`filter=dividend`, `quote=stock`), sorting, search and paging |
+| `GET /coins` | Coins. Accepts filters (`filter=dividend`, `quote=stock`, `quote=meme`), sorting, search and paging |
 | `GET /coins/:address` | One coin with rules, price and totals |
 | `GET /coins/:address/trades`, `/candles`, `/holders` | Its history and holders |
 | `GET /trades` | Latest trades across all coins |

@@ -26,6 +26,7 @@ export function Docs() {
   const t = useT();
   const { data: terms } = useApi<Terms>("/terms", 60000);
   const stocks = (terms?.quotes ?? []).filter((q) => q.kind === "stock" && q.enabled).map((q) => q.name ?? q.symbol ?? "");
+  const memes = (terms?.quotes ?? []).filter((q) => q.kind === "meme" && q.enabled).map((q) => `${q.symbol} (${q.name})`);
   const [here, setHere] = useState<string>("what");
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -72,10 +73,11 @@ export function Docs() {
           <section className="a-doc" id="kinds">
             <h2>{t("Standard and dividend coins")}</h2>
             <ul>
-              <li>{t("Standard coin: the trade tax is paid to the creator.")}</li>
+              <li>{terms?.platformShareBps ? t("Standard coin: the trade tax is paid to the creator, after CAISSON's part ({p} of the tax for coins launched now).", { p: share }) : t("Standard coin: the trade tax is paid to the creator.")}</li>
               <li>{t("Dividend coin: the creator picks a split between holders, a buyback that burns coins, and themselves. Holders are paid in the asset the coin is priced in, in proportion to what they hold, and claim whenever they like.")}</li>
             </ul>
             {stocks.length > 0 && <p>{t("A coin is priced in OKB, USDC or a tokenised stock. Stocks open for new launches right now: {list}. A buyer can still pay with OKB: the trade swaps it into the stock token on the way in. Stock tokens are issued by a third party, not by CAISSON; the issuer decides who may hold them and can pause or freeze them.", { list: stocks.join(", ") })}</p>}
+            {memes.length > 0 && <p>{t("A coin can also be priced in a meme coin of X Layer. Open for new launches right now: {list}. Buyers can pay with OKB here too. These coins are made by others, not by CAISSON. Their price can rise or fall fast, and the dollar price of a coin paired with one moves with it, as does the value of the tax and dividends paid in it.", { list: memes.join(", ") })}</p>}
             <p>{t("The pool itself, the burn address and CAISSON's contracts never receive dividends: only wallets that hold the coin do.")}</p>
           </section>
           <section className="a-doc" id="tax">

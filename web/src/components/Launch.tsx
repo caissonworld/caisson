@@ -4,7 +4,7 @@ import { Icon } from "./Icons";
 import { T, TH } from "./Lang";
 import { QuoteImg } from "./QuoteImg";
 import Link from "next/link";
-import type { OpenStock } from "@/lib/data";
+import type { OpenPair } from "@/lib/data";
 
 type Trade = { at: number; buy: boolean; amt: string; who: string; fee: string; mcap: string; pct: string; hold: number };
 const TRADES: Trade[] = [
@@ -19,7 +19,7 @@ const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const v = (n: number) => ({ "--i": n }) as CSSProperties;
 
 /** 2. Launch: the phone fills the form by itself, launches, then the coin goes live and trades come in. */
-export function Launch({ stocks }: { stocks: OpenStock[] }) {
+export function Launch({ stocks, memes }: { stocks: OpenPair[]; memes: OpenPair[] }) {
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -107,31 +107,36 @@ export function Launch({ stocks }: { stocks: OpenStock[] }) {
     return () => { io.disconnect(); run++; };
   }, []);
 
-  return <LaunchMarkup root={root} stocks={stocks} />;
+  return <LaunchMarkup root={root} stocks={stocks} memes={memes} />;
 }
 
-const price = (n: number) => "$" + (n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toFixed(2));
+const price = (n: number) => "$" + (n >= 100 ? Math.round(n).toLocaleString("en-US") : n >= 1 ? n.toFixed(2) : n.toPrecision(3));
 
-/** The stocks a coin can be priced in today; each one opens the launch form with that pair already chosen. */
-function StockPairs({ stocks }: { stocks: OpenStock[] }) {
+/** The stocks and meme coins a coin can be priced in today; each one opens the launch form with that pair already chosen. */
+function Pairs({ stocks, memes }: { stocks: OpenPair[]; memes: OpenPair[] }) {
   return (
     <div className="stockp rv" style={v(2)}>
-      <p><T k="s2.stocks" /></p>
+      {memes.length > 0 && <><p><T k="s2.memes" /></p><PairList pairs={memes} meme /></>}
+      {stocks.length > 0 && <><p><T k="s2.stocks" /></p><PairList pairs={stocks} /></>}
+    </div>
+  );
+}
+function PairList({ pairs, meme }: { pairs: OpenPair[]; meme?: boolean }) {
+  return (
       <ul>
-        {stocks.map((s) => (
+        {pairs.map((s) => (
           <li key={s.address}>
             <Link href={`/app/launch?pair=${s.address}`} prefetch={false}>
               <QuoteImg symbol={s.symbol} />
-              <span><b>{s.name}</b><small>{price(s.usd)}</small></span>
+              <span><b>{meme ? s.symbol : s.name}</b><small>{price(s.usd)}</small></span>
             </Link>
           </li>
         ))}
       </ul>
-    </div>
   );
 }
 
-function LaunchMarkup({ root, stocks }: { root: RefObject<HTMLElement | null>; stocks: OpenStock[] }) {
+function LaunchMarkup({ root, stocks, memes }: { root: RefObject<HTMLElement | null>; stocks: OpenPair[]; memes: OpenPair[] }) {
   return (
     <section className="slab launch" id="launch" ref={root}>
       <div className="launch-copy">
@@ -140,11 +145,11 @@ function LaunchMarkup({ root, stocks }: { root: RefObject<HTMLElement | null>; s
           <p className="lede"><T k="s2.lede" /></p>
         </div>
         <ul className="touch rv" style={v(1)}>
-          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" />{stocks[0] && <QuoteImg symbol={stocks[0].symbol} />}<span><T k={stocks.length ? "s2.c1s" : "s2.c1"} /></span></li>
+          <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" />{stocks[0] && <QuoteImg symbol={stocks[0].symbol} />}{memes[0] && <QuoteImg symbol={memes[0].symbol} />}<span><T k={memes.length ? "s2.c1m" : stocks.length ? "s2.c1s" : "s2.c1"} /></span></li>
           <li data-chip="uni"><img className="g" src="/assets/logos/uniswap.svg" alt="" /><span><T k="s2.c2" /></span></li>
           <li data-chip="xl"><img src="/assets/logos/xlayer.png" alt="" /><span><T k="s2.c3" /></span></li>
         </ul>
-        {stocks.length > 0 && <StockPairs stocks={stocks} />}
+        {stocks.length + memes.length > 0 && <Pairs stocks={stocks} memes={memes} />}
         <dl className="facts3 rv" style={v(3)}>
           <div><dt>1</dt><dd><T k="s2.f1" /></dd></div>
           <div><dt>$0</dt><dd><T k="s2.f2" /></dd></div>
@@ -172,7 +177,7 @@ function LaunchMarkup({ root, stocks }: { root: RefObject<HTMLElement | null>; s
   );
 }
 
-function FormView({ stock }: { stock?: OpenStock }) {
+function FormView({ stock }: { stock?: OpenPair }) {
   return (
     <div className="view view-form">
       <div className="abar"><img src="/assets/logos/caisson-mark.svg" alt="" /><span>Launch</span><span className="wal"><img src="/assets/logos/rabby.svg" alt="" />0x71…c4E2</span></div>

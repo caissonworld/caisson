@@ -4,7 +4,7 @@ export type TapeItem = {
   sym: string;
   buy: boolean;
   amt: string; // trade size in the quote asset
-  quote: string; // its symbol: OKB, USDC or a stock token
+  quote: string; // its symbol: OKB, USDC, a stock token or a meme coin
   fee: string; // tax paid in the quote asset
 };
 
@@ -16,8 +16,10 @@ const RAW: [string, string, boolean, number, "OKB" | "USDC", number][] = [
   ["tsuru", "TSURU", true, 38, "USDC", 1],
 ];
 
-export const fmtAmt = (q: string, n: number) => n.toFixed(q !== "USDC" && n < 0.01 ? 4 : 2);
-export const fmtFee = (q: string, n: number) => n.toFixed(q === "USDC" ? 2 : 4);
+/** Amounts in a meme coin run into the thousands: 21.4K, 1.20M. */
+const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${(n / 1e3).toFixed(1)}K`);
+export const fmtAmt = (q: string, n: number) => n >= 1000 ? big(n) : n.toFixed(q !== "USDC" && n < 0.01 ? 4 : 2);
+export const fmtFee = (q: string, n: number) => n >= 1000 ? big(n) : n.toFixed(q === "USDC" || n >= 100 ? 2 : 4);
 
 export const EXAMPLE_TAPE: TapeItem[] = RAW.map(([img, sym, buy, amt, quote, tax]) => ({
   img: `/assets/coins/${img}.jpg`,

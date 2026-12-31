@@ -1,6 +1,6 @@
-// What a coin can be paired with besides OKB and USDC: tokenised stocks on X Layer.
+// What a coin can be paired with besides OKB and USDC: tokenised stocks and a few meme coins of X Layer.
 // The web keeps a mirror of this list in web/src/lib/app/quotes.ts: change both together.
-import { NATIVE } from './deployments';
+import { NATIVE, XLAYER } from './deployments';
 
 const USDC = '0xb6ceceab302e2e4948951ee7843fc24e92933061' as const;
 const USDG = '0x4ae46a509f6b1d9056937ba4500cb143933d2dc8' as const;
@@ -31,26 +31,42 @@ export const STOCK_QUOTES = [
 ] as const;
 
 export type StockQuote = (typeof STOCK_QUOTES)[number];
-export type QuoteKind = 'native' | 'stable' | 'stock';
+
+/**
+ * Meme coins of X Layer (ERC-20, 18 decimals, no transfer tax, no owner; source read 2026-12-31). `pool` is the
+ * coin's deepest pool, against OKB: a Uniswap v2 pair or a v4 pool. Listed from about $100,000 in that pool.
+ * `graduateAt` is about $60,000 in whole tokens on that day, a fixed number like the ones above. Meme prices move
+ * far more than stocks, so the owner refreshes the launcher's settings from the admin page when they drift.
+ */
+export type MemeQuote = { address: `0x${string}`; symbol: string; name: string; graduateAt: bigint; pool: { v: 2 | 4; id: `0x${string}`; tokenIs0: boolean } };
+export const MEME_QUOTES: readonly MemeQuote[] = [
+  { address: '0x1ec639bd0da5b45b63f2939fc9b9bf3c36aa98bb', symbol: '量子猫', name: 'Quantum Cat', graduateAt: 13_000_000n, pool: { v: 2, id: '0x59a94ded8ad2943992a2df652d26762dbe269834', tokenIs0: true } },
+];
+/** Every pair that is a token with a price of its own. */
+export const TOKEN_QUOTES: readonly (StockQuote | MemeQuote)[] = [...STOCK_QUOTES, ...MEME_QUOTES];
+export type QuoteKind = 'native' | 'stable' | 'stock' | 'meme';
 
 const E18 = 10n ** 18n;
 const STOCK = new Map<string, StockQuote>(STOCK_QUOTES.map((s) => [s.address.toLowerCase(), s]));
+const MEME = new Map<string, MemeQuote>(MEME_QUOTES.map((m) => [m.address.toLowerCase(), m]));
 
 export const stockQuote = (quote: string): StockQuote | undefined => STOCK.get(quote.toLowerCase());
-export const quoteKind = (quote: string): QuoteKind => (quote.toLowerCase() === NATIVE ? 'native' : STOCK.has(quote.toLowerCase()) ? 'stock' : 'stable');
-/** USDC has 6 decimals; OKB and the stock tokens have 18. */
+export const memeQuote = (quote: string): MemeQuote | undefined => MEME.get(quote.toLowerCase());
+export const tokenQuote = (quote: string): StockQuote | MemeQuote | undefined => stockQuote(quote) ?? memeQuote(quote);
+export const quoteKind = (quote: string): QuoteKind => (quote.toLowerCase() === NATIVE ? 'native' : stockQuote(quote) ? 'stock' : memeQuote(quote) ? 'meme' : 'stable');
+/** USDC has 6 decimals; OKB, the stock tokens and the meme coins have 18. */
 export const quoteDecimals = (quote: string): number => (quoteKind(quote) === 'stable' ? 6 : 18);
 export const quoteSymbol = (quote: string): string =>
-  quote.toLowerCase() === NATIVE ? 'OKB' : quote.toLowerCase() === USDC ? 'USDC' : (stockQuote(quote)?.symbol ?? '?');
+  quote.toLowerCase() === NATIVE ? 'OKB' : quote.toLowerCase() === USDC ? 'USDC' : (tokenQuote(quote)?.symbol ?? '?');
 export const quoteName = (quote: string): string =>
-  quote.toLowerCase() === NATIVE ? 'OKB' : quote.toLowerCase() === USDC ? 'USDC' : (stockQuote(quote)?.name ?? '?');
+  quote.toLowerCase() === NATIVE ? 'OKB' : quote.toLowerCase() === USDC ? 'USDC' : (tokenQuote(quote)?.name ?? '?');
 
 /** Market cap, in raw units of the quote, at which a coin counts as graduated (about $60,000). */
 export function graduateAt(quote: string): bigint | undefined {
   const q = quote.toLowerCase();
   if (q === NATIVE) return 700n * E18;
   if (q === USDC) return 60_000n * 10n ** 6n;
-  const s = STOCK.get(q);
+  const s = tokenQuote(q);
   return s ? s.graduateAt * E18 : undefined;
 }
 
@@ -62,5 +78,20 @@ export function stockUsdFromSqrt(stock: { address: string; stable: string }, sqr
   return stock.stable.toLowerCase() < stock.address.toLowerCase() ? 1e12 / raw : raw * 1e12;
 }
 
-/** About one dollar of a stock token, in raw units (from its graduation mark, so it needs no live price). */
-export const stockDollar = (s: StockQuote): bigint => (s.graduateAt * E18) / 60_000n;
+const pairAbi = [{ type: 'function', name: 'getReserves', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint112' }, { type: 'uint112' }, { type: 'uint32' }] }] as const;
+const stateViewAbi = [{ type: 'function', name: 'getSlot0', stateMutability: 'view', inputs: [{ type: 'bytes32' }], outputs: [{ type: 'uint160' }, { type: 'int24' }, { type: 'uint24' }, { type: 'uint24' }] }] as const;
+/** The one contract read that tells a meme coin's price in OKB; its result goes into `memeOkb`. */
+export const memePriceRead = (m: MemeQuote) =>
+  m.pool.v === 2
+    ? ({ abi: pairAbi, address: m.pool.id, functionName: 'getReserves', args: [] } as const)
+    : ({ abi: stateViewAbi, address: XLAYER.stateView, functionName: 'getSlot0', args: [m.pool.id] } as const);
+/** OKB per whole meme coin (both have 18 decimals), from the result of `memePriceRead`. 0 = not readable. */
+export function memeOkb(m: MemeQuote, result: readonly unknown[]): number {
+  // token1 per token0
+  const raw = m.pool.v === 2 ? Number(result[1]) / Number(result[0]) : (Number(result[0]) / 2 ** 96) ** 2;
+  if (!(raw > 0) || !Number.isFinite(raw)) return 0;
+  return m.pool.tokenIs0 ? raw : 1 / raw;
+}
+
+/** About one dollar of a stock token or meme coin, in raw units (from its graduation mark, so it needs no live price). */
+export const tokenDollar = (s: StockQuote | MemeQuote): bigint => (s.graduateAt * E18) / 60_000n;

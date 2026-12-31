@@ -1,6 +1,7 @@
 // Mirror of ../../../../shared/quotes.ts (the indexer and the server price and name the same list): change both together.
-// Tokenised stocks a coin can be paired with besides OKB and USDC. Pure data: no "@/" aliases, no browser APIs.
+// Tokenised stocks and meme coins a coin can be paired with besides OKB and USDC. Pure data: no "@/" aliases, no browser APIs.
 import { NATIVE } from "./chain";
+import type { MarketPool } from "./market";
 
 /**
  * Wrapped xStocks (ERC-20, 18 decimals), in the order the launch form shows them. `pool` is the token's deepest
@@ -24,21 +25,40 @@ export const STOCK_QUOTES = [
 ] as const;
 
 export type StockQuote = (typeof STOCK_QUOTES)[number];
+
+/**
+ * Meme coins of X Layer (18 decimals, no transfer tax). `pool` is the coin's deepest pool, against OKB: it is how a
+ * buyer's OKB becomes the meme coin on the way in, and `poolFee` is what that pool keeps of each swap, in percent
+ * (measured with small amounts). Read from the chain on 2026-12-31. Shown only while the launcher allows the pair.
+ */
+export type MemeQuote = { address: string; symbol: string; name: string; logo: string; poolFee: number; pool: MarketPool };
+export const MEME_QUOTES: readonly MemeQuote[] = [
+  {
+    address: "0x1ec639bd0da5b45b63f2939fc9b9bf3c36aa98bb", symbol: "量子猫", name: "Quantum Cat", logo: "/assets/logos/memes/quantum-cat.png", poolFee: 0.3,
+    pool: { v: 2, address: "0x59a94ded8ad2943992a2df652d26762dbe269834", t0: "0x1ec639bd0da5b45b63f2939fc9b9bf3c36aa98bb", t1: "0xe538905cf8410324e03a5a23c1c177a474d59b2b", fee: 3000, tickSpacing: 0, hooks: NATIVE, reserveUsd: 0 },
+  },
+];
 export const STOCK_POOL_FEE = 500;
 
 const STOCK = new Map<string, StockQuote>(STOCK_QUOTES.map((s) => [s.address.toLowerCase(), s]));
 const BY_SYMBOL = new Map<string, StockQuote>(STOCK_QUOTES.map((s) => [s.symbol, s]));
+const MEME = new Map<string, MemeQuote>(MEME_QUOTES.map((m) => [m.address, m]));
+const MEME_LOGO = new Map<string, string>(MEME_QUOTES.map((m) => [m.symbol, m.logo]));
 
 export const stockQuote = (quote: string | null | undefined): StockQuote | undefined => (quote ? STOCK.get(quote.toLowerCase()) : undefined);
+export const memeQuote = (quote: string | null | undefined): MemeQuote | undefined => (quote ? MEME.get(quote.toLowerCase()) : undefined);
+/** A pair that is a token with a price of its own: a stock or a meme coin. */
+export const tokenQuote = (quote: string | null | undefined): StockQuote | MemeQuote | undefined => stockQuote(quote) ?? memeQuote(quote);
 export const isNative = (quote: string) => quote.toLowerCase() === NATIVE;
-/** USDC has 6 decimals; OKB and the stock tokens have 18. */
-export const quoteDecimals = (quote: string) => (isNative(quote) || STOCK.has(quote.toLowerCase()) ? 18 : 6);
-export const quoteSymbol = (quote: string) => (isNative(quote) ? "OKB" : (stockQuote(quote)?.symbol ?? "USDC"));
-/** The logo of a quote asset by its symbol. Stock logos are files of our own site (public/assets/logos/stocks). */
+/** USDC has 6 decimals; OKB, the stock tokens and the meme coins have 18. */
+export const quoteDecimals = (quote: string) => (isNative(quote) || tokenQuote(quote) ? 18 : 6);
+export const quoteSymbol = (quote: string) => (isNative(quote) ? "OKB" : (tokenQuote(quote)?.symbol ?? "USDC"));
+/** The logo of a quote asset by its symbol. All of them are files of our own site (public/assets/logos). */
 /** Stock tokens that had no published logo on 2026-12-30: they show their issuer's (xStocks) until one exists. */
 const NO_LOGO = new Set(["wGMEx", "wQQQx"]);
 export const quoteLogo = (symbol: string) => {
-  const s = BY_SYMBOL.get(symbol);
+  const s = BY_SYMBOL.get(symbol), meme = MEME_LOGO.get(symbol);
+  if (meme) return meme;
   if (NO_LOGO.has(symbol)) return "/assets/logos/xstocks.png";
   return s ? `/assets/logos/stocks/${symbol}.${symbol === "wSPCXx" ? "webp" : "png"}` : symbol === "USDC" ? "/assets/logos/usdc.svg" : "/assets/logos/okb.png";
 };

@@ -5,8 +5,8 @@ import { chainNow, useNow } from "@/lib/app/api";
 import { erc20Abi, NATIVE, quoterAbi, XL } from "@/lib/app/chain";
 import { amount as fmtAmount, bps, isNative, quoteDecimals, quoteUsdOf, tokens as fmtTokens, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
-import { buildTrade, NO_TAX, quoteRoute, reversed, stockCoinRoute } from "@/lib/app/market";
-import { stockQuote } from "@/lib/app/quotes";
+import { buildTrade, NO_TAX, pairCoinRoute, quoteRoute, reversed } from "@/lib/app/market";
+import { memeQuote, tokenQuote } from "@/lib/app/quotes";
 import { buildSwap, poolKeyOf, withSlippage, zeroForOne } from "@/lib/app/swap";
 import type { Coin } from "@/lib/app/types";
 import { Ic } from "./icons";
@@ -28,7 +28,7 @@ export function useBalances(c: Coin) {
       const [q, tk, okb] = await Promise.all([
         isNative(c.quote) ? pub.getBalance({ address }) : pub.readContract({ abi: erc20Abi, address: c.quote, functionName: "balanceOf", args: [address] }),
         pub.readContract({ abi: erc20Abi, address: c.address, functionName: "balanceOf", args: [address] }),
-        stockQuote(c.quote) ? pub.getBalance({ address }) : 0n, // a stock-paired coin can also be bought with OKB
+        tokenQuote(c.quote) ? pub.getBalance({ address }) : 0n, // a coin paired with a stock or a meme coin can also be bought with OKB
       ]);
       setBal({ quote: q, token: tk, okb });
     } catch {
@@ -57,11 +57,11 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   const { bal, reload } = useBalances(c);
 
   const isBuy = side === "buy";
-  // A coin paired with a stock token can be traded in OKB as well: one transaction swaps OKB -> stablecoin -> the
-  // stock token -> the coin (and back for a sell), so the trader never has to hold the stock token.
-  const stock = stockQuote(c.quote);
+  // A coin paired with a stock token or a meme coin can be traded in OKB as well: one transaction swaps OKB into the
+  // pair's token and then into the coin (and back for a sell), so the trader never has to hold the pair's token.
+  const pairToken = tokenQuote(c.quote);
   const [useOkb, setUseOkb] = useState(true);
-  const zapRoute = useMemo(() => (stock ? stockCoinRoute(c.address, stock, d.hook) : null), [stock, c.address, d.hook]);
+  const zapRoute = useMemo(() => pairCoinRoute(c.address, c.quote, d.hook), [c.quote, c.address, d.hook]);
   const zap = zapRoute !== null && useOkb;
   const native = isNative(c.quote) || zap;
   const qDec = zap ? 18 : quoteDecimals(c.quote);
@@ -118,9 +118,9 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   const inUsd = isBuy ? units(amountIn, qDec) * usdPerQuote : units(amountIn, 18) * c.priceUsd;
   const outUsd = out === null ? null : isBuy ? units(out, 18) * c.priceUsd : units(out, qDec) * usdPerQuote;
 
-  // about $10 / $50 / $100 when paying with a stock token: one share can be $3 or $700
-  const inStock = stock && !zap && usdPerQuote > 0 ? [10, 50, 100].map((x) => String(Number((x / usdPerQuote).toPrecision(2)))) : null;
-  const quick = isBuy ? (inStock ?? (qDec === 18 ? ["0.1", "0.5", "1"] : ["10", "50", "100"])) : ["25%", "50%", "75%"];
+  // about $10 / $50 / $100 when paying with the pair's token: one can be $700 or $0.002
+  const inToken = pairToken && !zap && usdPerQuote > 0 ? [10, 50, 100].map((x) => String(Number((x / usdPerQuote).toPrecision(2)))) : null;
+  const quick = isBuy ? (inToken ?? (qDec === 18 ? ["0.1", "0.5", "1"] : ["10", "50", "100"])) : ["25%", "50%", "75%"];
   const setQuick = (q: string) => {
     if (q === "max" || q.endsWith("%")) {
       if (spendable === null) return w.openModal();
@@ -225,6 +225,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
         </div>
         <div><dt>{t("Minimum")}<Tip text={t("If the price moves and you would get less than this, the trade is cancelled.")} /></dt><dd>{minOut === null || amountIn === 0n ? "–" : isBuy ? `${fmtTokens(minOut)} ${c.symbol}` : fmtAmount(units(minOut, outDec), paySym)}</dd></div>
         <div><dt>{t("Trade tax")}<Tip text={t("Fixed at launch. Taken in {q}, never in the coin, and already included in the amounts shown.", { q: c.quoteSymbol })} /></dt><dd>{bps(c.taxBps)}</dd></div>
+        {zap && memeQuote(c.quote) ? <div><dt>{t("OKB to {q} swap", { q: c.quoteSymbol })}<Tip text={t("Kept by the {q} pool each time OKB is swapped into it or back, not by CAISSON. Already included in the amounts shown.", { q: c.quoteSymbol })} /></dt><dd>≈ {memeQuote(c.quote)!.poolFee}%</dd></div> : null}
         <div>
           <dt>{t("Slippage")}</dt>
           <dd className="a-row" style={{ gap: 4, justifyContent: "flex-end" }}>

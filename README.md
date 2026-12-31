@@ -37,7 +37,7 @@ The creator picks a few settings once. After that they belong to the contract an
 
 | Setting | Choices |
 | --- | --- |
-| Priced in | OKB, USDC or one of 12 tokenised stocks |
+| Priced in | OKB, USDC, one of 12 tokenised stocks or the meme coin 量子猫 |
 | Opening market cap | About $3,000 or $5,000 (35 or 59 OKB) |
 | Trade tax | 1, 2, 3, 4 or 5% of every buy and sell |
 | Type | **Standard**: the tax goes to the creator. **Dividend**: the creator shares it with holders, with buyback-and-burn, or both |
@@ -86,23 +86,28 @@ These are wrapped [xStocks](https://xstocks.fi). A third party issues them, deci
 freeze them; CAISSON does not. The launcher decides which pairs are open, and the
 [live terms](https://caisson.world/app/terms) show the current list.
 
+A coin can also be priced in [量子猫](https://www.oklink.com/xlayer/address/0x1ec639bd0da5b45b63f2939fc9b9bf3c36aa98bb) (Quantum
+Cat), a meme coin of X Layer. OKB works there too, in one transaction. Others made that coin, not CAISSON. Its price can
+rise or fall fast, and the dollar price of a coin paired with it moves along.
+
 ## Where the tax goes
 
 ```mermaid
 flowchart LR
   trade([A buy or a sell]) --> tax[Trade tax, 1 to 5%]
-  tax --> ours[CAISSON's share, 0% today]
+  tax --> ours[CAISSON's share, fixed at launch]
   tax --> rest[Everything else]
   rest --> creator[Creator]
   rest --> holders[Holders]
   rest --> burn[Buyback and burn]
 ```
 
-The hook takes the tax inside the swap, always in OKB, USDC or the stock, never in the coin. Creators and holders claim
+The hook takes the tax inside the swap, always in the asset the coin is priced in, never in the coin. Creators and holders claim
 theirs whenever they like.
 
-CAISSON's own share is 0% today. The contract caps it at 20% of the tax, makes any increase wait 48 hours in public, and
-never applies a new share to a coin that already launched.
+CAISSON's own share is 0% for coins launched before 2 January 2027 (00:16:50 UTC), 15% of the tax for coins launched after that.
+The contract caps it at 20% of the tax, makes any increase wait 48 hours in public, and never applies a new share to a
+coin that already launched. The [live terms](https://caisson.world/app/terms) show the share right now and its history.
 
 ## The app
 
@@ -150,7 +155,7 @@ How each contract works is described in [contracts/README.md](contracts/README.m
 | [`contracts/`](contracts) | Launcher, Uniswap v4 hook, coins and Boost in Solidity, with their Foundry tests |
 | [`indexer/`](indexer) | Follows the contracts with Ponder and serves the read API |
 | [`server/`](server) | Images and metadata, Scan, market data for all X Layer pools, the keeper |
-| [`shared/`](shared) | ABIs, addresses, stock pairs and signing messages used by the services |
+| [`shared/`](shared) | ABIs, addresses, stock and meme pairs, and signing messages used by the services |
 | [`web/`](web) | The website and app, built with Next.js 16 |
 | [`scripts/`](scripts) | Local fork, example coins, checks |
 | [`docs/`](docs) | [Architecture](docs/architecture.md) |
@@ -177,7 +182,7 @@ npm run indexer                 # read API on :5610               (stays open)
 npm --prefix web run dev        # http://localhost:5600           (stays open)
 ```
 
-To try stock pairs as well, run `npx tsx scripts/fork-seed.ts --stocks` after the seed.
+To try stock and meme pairs as well, run `npx tsx scripts/fork-seed.ts --stocks` after the seed.
 
 The fork uses Foundry's public test accounts. Their keys are known to everyone, so never send anything of value to them.
 All settings are explained in [.env.example](.env.example).
@@ -188,7 +193,7 @@ All settings are explained in [.env.example](.env.example).
 cd contracts && forge test --no-match-path "test/fork/*"    # unit, fuzz and invariant tests
 npm run typecheck                                           # server and indexer
 npm --prefix web run build                                  # web app, types included
-npx tsx scripts/stock-zap-test.ts                           # buy and sell every stock pair with OKB (needs the fork)
+npx tsx scripts/stock-zap-test.ts                           # buy and sell every stock and meme pair with OKB (needs the fork)
 ```
 
 ## Security

@@ -17,7 +17,8 @@ import { boostAbi, erc20Abi, hookAbi, launcherAbi, NATIVE, permit2Abi, XL } from
 import { buildSwap, poolKeyOf } from '../web/src/lib/app/swap';
 import { profileMessage } from '../shared/profile';
 import { caissonLauncherAbi } from '../shared/abi';
-import { STOCK_QUOTES, stockUsdFromSqrt } from '../shared/quotes';
+import { MEME_QUOTES, memeOkb, memePriceRead, STOCK_QUOTES, stockUsdFromSqrt } from '../shared/quotes';
+import { XLAYER } from '../shared/deployments';
 
 const RPC = process.env.CAISSON_FORK_RPC || 'http://127.0.0.1:8546';
 const SERVER = process.env.CAISSON_SERVER_URL || 'http://localhost:5620';
@@ -42,7 +43,7 @@ const KEYS: Hex[] = [
 ];
 const KEEPER = 4;
 const chain = defineChain({ id: 196, name: 'X Layer fork', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
-const pub = createPublicClient({ chain, transport: http(RPC) });
+const pub = createPublicClient({ chain, transport: http(RPC), pollingInterval: 100 }); // the fork mines at once; the default waits 4 s per transaction
 const accts = KEYS.map((k) => privateKeyToAccount(k));
 const wallets = accts.map((account) => createWalletClient({ chain, account, transport: http(RPC) }));
 const rpc = (method: string, params: unknown[] = []) => pub.request({ method, params } as never);
@@ -128,8 +129,8 @@ async function metadata(body: Record<string, unknown>): Promise<string> {
 type Plan = {
   name: string; symbol: string; art: string | [[number, number, number], [number, number, number], number] | null;
   category: string; description: string; links: Record<string, string>;
-  creator: number; usdc: boolean; /** pair with this stock token instead of OKB or USDC */ stock?: 'wNVDAx' | 'wSPCXx' | 'wTSLAx'; tier: 0 | 1; taxBps: number; dividend: boolean; holderBps: number; burnBps: number; antiSnipe: boolean;
-  firstBuy: number; // in quote units (OKB, USDC or the stock token)
+  creator: number; usdc: boolean; /** pair with this stock token instead of OKB or USDC */ stock?: 'wNVDAx' | 'wSPCXx' | 'wTSLAx'; /** or with this meme coin */ meme?: '量子猫'; tier: 0 | 1; taxBps: number; dividend: boolean; holderBps: number; burnBps: number; antiSnipe: boolean;
+  firstBuy: number; // in quote units (OKB, USDC or the stock token); in dollars for a meme pair, like `size`
   born: number; // 0..1 along the timeline
   trades: number; heat: number; // how many trades, and how buy-heavy (0.5 = flat)
   size: number; // typical trade size in quote units
@@ -147,6 +148,9 @@ const PLANS: Plan[] = [
   { name: 'GPU Cat', symbol: 'GPUCAT', art: [[118, 185, 0], [18, 22, 16], 9], category: 'meme', description: 'Paired with NVIDIA. Every trade pays the creator in wNVDAx.', links: { x: 'gpucat_xl' }, creator: 2, usdc: false, stock: 'wNVDAx', tier: 0, taxBps: 300, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: true, firstBuy: 0.4, born: 0.3, trades: 30, heat: 0.72, size: 0.45 },
   { name: 'Mars Dog', symbol: 'MARSDOG', art: [[214, 84, 46], [22, 18, 30], 6], category: 'meme', description: 'A dividend coin paired with SpaceX: holders are paid in wSPCXx.', links: { x: 'marsdog_xl', telegram: 'marsdog_xl' }, creator: 5, usdc: false, stock: 'wSPCXx', tier: 1, taxBps: 400, dividend: true, holderBps: 6000, burnBps: 1000, antiSnipe: false, firstBuy: 0.6, born: 0.62, trades: 24, heat: 0.68, size: 0.35 },
   { name: 'Giga Frog', symbol: 'GIGA', art: [[232, 33, 39], [240, 240, 240], 8], category: 'meme', description: 'Paired with Tesla. Launched this evening.', links: {}, creator: 7, usdc: false, stock: 'wTSLAx', tier: 0, taxBps: 200, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: false, firstBuy: 0.1, born: 0.9, trades: 12, heat: 0.75, size: 0.12 },
+  // paired with meme coins (see enableMemes): sizes are in dollars
+  { name: 'Nine Lives', symbol: 'NINE', art: [[28, 22, 19], [255, 122, 26], 8], category: 'meme', description: 'Paired with 量子猫. Every trade buys or sells a little of it.', links: { x: 'ninelives_xl' }, creator: 1, usdc: false, meme: '量子猫', tier: 0, taxBps: 300, dividend: false, holderBps: 0, burnBps: 0, antiSnipe: false, firstBuy: 40, born: 0.3, trades: 26, heat: 0.66, size: 45 },
+  { name: 'Box Theory', symbol: 'BOXCAT', art: [[255, 214, 170], [120, 64, 20], 6], category: 'meme', description: 'A dividend coin paired with 量子猫: holders are paid in 量子猫.', links: {}, creator: 6, usdc: false, meme: '量子猫', tier: 1, taxBps: 400, dividend: true, holderBps: 6000, burnBps: 2000, antiSnipe: true, firstBuy: 30, born: 0.45, trades: 18, heat: 0.62, size: 40 },
   { name: 'First Light', symbol: 'DAWN', art: [[255, 184, 94], [75, 81, 88], 5], category: 'ai', description: 'Minutes old.', links: {}, creator: 3, usdc: false, tier: 1, taxBps: 300, dividend: true, holderBps: 4000, burnBps: 3000, antiSnipe: false, firstBuy: 0.9, born: 0.992, trades: 3, heat: 0.9, size: 0.3 },
 ];
 
@@ -206,6 +210,30 @@ async function enableStocks(fund: { address: Hex }[] = accts) {
   }
 }
 
+/** The same for the meme coins. The test accounts get theirs out of the PoolManager (a v2 pair must keep its reserves). */
+async function enableMemes() {
+  const [s] = await pub.readContract({ abi: slot0Abi, address: XLAYER.okbUsdPool, functionName: 'slot0' });
+  const okb = 1e12 / (Number(s) / 2 ** 96) ** 2;
+  const from = XLAYER.poolManager;
+  await rpc('anvil_impersonateAccount', [from]);
+  const manager = createWalletClient({ chain, account: from, transport: http(RPC) });
+  for (const m of MEME_QUOTES) {
+    const usd = memeOkb(m, (await pub.readContract(memePriceRead(m) as never)) as readonly unknown[]) * okb;
+    if (!(usd > 0)) throw new Error(`no price for ${m.symbol} on this fork`);
+    stockPx.set(m.symbol, usd);
+    const u = (dollars: number) => BigInt(Math.round((dollars / usd) * 1e6)) * 10n ** 12n;
+    await at(lastTs + 1);
+    await mined(await wallets[0]!.writeContract({ abi: caissonLauncherAbi, address: LAUNCHER, functionName: 'setQuote', args: [m.address, true, u(3_000), u(5_000), u(85), u(153)] }), `allow ${m.symbol}`);
+    for (const a of accts) {
+      await at(lastTs + 1);
+      // the manager's own OKB pays the gas: its balance is left as it is, the pools count on it
+      await mined(await manager.writeContract({ abi: transferAbi, address: m.address, functionName: 'transfer', args: [a.address, u(900)] }), `fund ${m.symbol}`);
+    }
+    console.log(`meme pair ${m.symbol} allowed at $${usd.toPrecision(4)}`);
+  }
+  await rpc('anvil_stopImpersonatingAccount', [from]);
+}
+
 /** One small sample coin for every allowed stock that PLANS does not cover, so each pair can be seen and tested. */
 const STOCK_SAMPLES: Record<string, [name: string, symbol: string, a: [number, number, number], b: [number, number, number]]> = {
   wAAPLx: ['Orchard Worm', 'ORCHARD', [120, 190, 90], [240, 240, 235]],
@@ -260,6 +288,7 @@ async function main() {
   for (const a of accts) await rpc('anvil_setBalance', [a.address, toHex(parseEther('5000'))]);
   for (const a of accts) await fundUsdc(a.address, 250_000n * 10n ** 6n);
   await enableStocks();
+  await enableMemes();
 
   // ---- artwork + metadata
   const coins: (Plan & { token: Hex; quote: Hex; uri: string; launchedAt: number })[] = [];
@@ -270,10 +299,12 @@ async function main() {
     else if (p.art) image = await upload(ringsPng(p.art[0], p.art[1], p.art[2]), `${p.symbol}.png`);
     const uri = image ? await metadata({ name: p.name, symbol: p.symbol, description: p.description, category: p.category, image, links: p.links }) : '';
     const stock = p.stock ? STOCK_QUOTES.find((x) => x.symbol === p.stock)! : null;
-    const quote = (stock ? stock.address : p.usdc ? USDC : NATIVE) as Hex;
+    const meme = p.meme ? MEME_QUOTES.find((x) => x.symbol === p.meme)! : null;
+    const quote = (stock ? stock.address : meme ? meme.address : p.usdc ? USDC : NATIVE) as Hex;
     const erc20 = quote !== NATIVE;
     const dec = p.usdc ? 6 : 18;
-    const units = (x: number) => BigInt(Math.round(x * 1e6)) * 10n ** BigInt(dec - 6);
+    const per = meme ? 1 / stockPx.get(meme.symbol)! : 1; // a meme pair's sizes are written in dollars
+    const units = (x: number) => BigInt(Math.round(x * per * 1e6)) * 10n ** BigInt(dec - 6);
     const launchedAt = t0 + Math.floor(span * p.born);
     const coin = { ...p, token: '0x' as Hex, quote, uri, launchedAt };
     coins.push(coin);
@@ -318,7 +349,7 @@ async function main() {
           let amountIn: bigint;
           if (wantBuy) {
             // anti-sniper coins: stay well under 1% of supply per transaction in the first two minutes
-            const cap = early && p.antiSnipe ? 0.2 * (p.tier ? 0.59 : 0.35) * (stock ? 85 / stockPx.get(stock.symbol)! : p.usdc ? 85 : 1) : Infinity;
+            const cap = early && p.antiSnipe ? 0.2 * (p.tier ? 0.59 : 0.35) * (stock ? 85 / stockPx.get(stock.symbol)! : p.usdc || meme ? 85 : 1) : Infinity;
             amountIn = units(Math.min(cap, p.size * (0.25 + rnd() * 1.9)));
             if (erc20) await ensureAllowance(who, quote);
           } else {

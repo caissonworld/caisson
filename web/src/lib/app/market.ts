@@ -5,7 +5,7 @@
 // sell. It is part of the same transaction the user signs, so there is no contract of ours in between.
 import { encodeAbiParameters, encodeFunctionData, encodePacked, keccak256, parseAbi, parseAbiParameters, toHex, type Hex, type PublicClient } from "viem";
 import { NATIVE, XL, quoterAbi, routerAbi } from "./chain";
-import { STOCK_POOL_FEE } from "./quotes";
+import { memeQuote, STOCK_POOL_FEE, stockQuote } from "./quotes";
 import type { PermitSingle, PoolKey } from "./swap";
 import probe from "./trade-probe.json";
 
@@ -75,21 +75,31 @@ export function routesFor(pay: Hex, token: Hex, pools: MarketPool[]): Hop[][] {
   return out;
 }
 /**
- * OKB into a CAISSON coin that is paired with a stock token, in one transaction: OKB -> the stock's stablecoin
- * (deep pool) -> the stock token (its own pool) -> the coin (its locked v4 pool with our hook). Null when the
- * stablecoin has no deep OKB pool here.
+ * OKB into a CAISSON coin that is paired with a stock token or a meme coin, in one transaction. Stock: OKB -> the
+ * stock's stablecoin (deep pool) -> the stock token (its own pool) -> the coin (its locked v4 pool with our hook).
+ * Meme coin: OKB -> the meme coin (its deepest pool) -> the coin. Null when there is no such route (OKB and USDC pairs).
  */
-export function stockCoinRoute(coin: Hex, stock: { address: string; pool: string; stable: string }, hook: Hex): Hop[] | null {
+export function pairCoinRoute(coin: Hex, quote: string, hook: Hex): Hop[] | null {
+  const meme = memeQuote(quote), stock = stockQuote(quote);
+  if (meme) {
+    const token = meme.address as Hex;
+    return [{ pool: meme.pool, from: other(meme.pool, token)!, to: token }, { pool: coinPool(coin, token, hook), from: token, to: coin }];
+  }
+  if (!stock) return null;
   const base = BASE.find((b) => (same(b.t0, WOKB) && same(b.t1, stock.stable)) || (same(b.t1, WOKB) && same(b.t0, stock.stable)));
   if (!base) return null;
   const stable = other(base, WOKB)!;
   const stockToken = stock.address as Hex;
-  const [t0, t1] = low(coin) < low(stockToken) ? [coin, stockToken] : [stockToken, coin];
   return [
     { pool: base, from: WOKB, to: stable },
     { pool: v3(stock.pool, stable, stockToken, STOCK_POOL_FEE), from: stable, to: stockToken },
-    { pool: { v: 4, address: "", t0, t1, fee: 0, tickSpacing: 200, hooks: hook, reserveUsd: 0 }, from: stockToken, to: coin },
+    { pool: coinPool(coin, stockToken, hook), from: stockToken, to: coin },
   ];
+}
+/** A CAISSON coin's own locked pool. */
+function coinPool(coin: Hex, quote: Hex, hook: Hex): MarketPool {
+  const [t0, t1] = low(coin) < low(quote) ? [coin, quote] : [quote, coin];
+  return { v: 4, address: "", t0, t1, fee: 0, tickSpacing: 200, hooks: hook, reserveUsd: 0 };
 }
 /** The same route walked backwards, for a sell. */
 export const reversed = (r: Hop[]): Hop[] => [...r].reverse().map((h) => ({ pool: h.pool, from: h.to, to: h.from }));

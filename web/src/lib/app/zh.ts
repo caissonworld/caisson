@@ -167,6 +167,7 @@ export const ZH: Record<string, string> = {
   "Locks the liquidity. Nobody can pull it out, ever.": "锁定流动性，任何人永远无法撤出。", "Fixes the terms: tax, split, name, ticker, image.": "固定条款：税率、分配、名称、代号、图片。",
   "The coin has no owner, no minting, no pausing, no wallet blocking and no transfer tax. Sending it to a friend costs only gas.": "代币没有所有者、不能增发、不能暂停、不能封禁钱包，也没有转账税。转给朋友只需 gas。",
   "Standard and dividend coins": "标准代币与分红代币", "Standard coin: the trade tax is paid to the creator.": "标准代币：交易税付给创作者。",
+  "Standard coin: the trade tax is paid to the creator, after CAISSON's part ({p} of the tax for coins launched now).": "标准代币：扣除 CAISSON 部分后（现在发行的代币为税的 {p}），交易税付给创作者。",
   "Dividend coin: the creator picks a split between holders, a buyback that burns coins, and themselves. Holders are paid in the asset the coin is priced in, in proportion to what they hold, and claim whenever they like.":
     "分红代币：创作者在持有人、回购销毁和自己之间设定分配比例。持有人按持有量以代币的计价资产获得分红，随时可以领取。",
   "The pool itself, the burn address and CAISSON's contracts never receive dividends: only wallets that hold the coin do.": "流动性池本身、销毁地址和 CAISSON 的合约都不会获得分红，只有持有代币的钱包才会。",
@@ -218,6 +219,14 @@ export const ZH: Record<string, string> = {
   "All X Layer": "全部 X Layer",
   "Memes": "Meme",
   "Stocks": "股票",
+  "Meme coins": "Meme 币",
+  "OKB to {q} swap": "OKB 与 {q} 兑换",
+  "Kept by the {q} pool each time OKB is swapped into it or back, not by CAISSON. Already included in the amounts shown.": "每次 OKB 与 {q} 互换时由 {q} 资金池收取，并非 CAISSON 收取。已包含在显示的数量中。",
+  "The {q} pool keeps about {p}% each time OKB is swapped into it or back.": "每次 OKB 与 {q} 互换时，{q} 资金池会收取约 {p}%。",
+  "A meme coin": "Meme 币",
+  "Pair your coin with a meme coin of X Layer. You and holders are paid in it.": "让代币与 X Layer 上的 Meme 币配对，你和持有者都以它获得收益。",
+  "Buyers can still pay with OKB: it is swapped into {q} on the way in. {q} is made by others, not by CAISSON. Its price can rise or fall fast, and your coin's dollar price moves with it.": "买家仍可用 OKB 支付：买入时会自动换成 {q}。{q} 由他人发行，并非 CAISSON 发行。它的价格可能快速涨跌，你的代币的美元价格也会随之变动。",
+  "A coin can also be priced in a meme coin of X Layer. Open for new launches right now: {list}. Buyers can pay with OKB here too. These coins are made by others, not by CAISSON. Their price can rise or fall fast, and the dollar price of a coin paired with one moves with it, as does the value of the tax and dividends paid in it.": "代币也可以用 X Layer 上的 Meme 币计价。目前可用于新发行的有：{list}。买家同样可以用 OKB 支付。这些代币由他人发行，并非 CAISSON 发行。它们的价格可能快速涨跌，与之配对的代币的美元价格，以及以它支付的税收和分红的价值，也会随之变动。",
   "A coin is priced in OKB, USDC or a tokenised stock. Stocks open for new launches right now: {list}. A buyer can still pay with OKB: the trade swaps it into the stock token on the way in. Stock tokens are issued by a third party, not by CAISSON; the issuer decides who may hold them and can pause or freeze them.":
     "代币可以 OKB、USDC 或股票代币计价。目前可用于新发行的股票：{list}。买家仍可用 OKB 支付：交易会在途中将其兑换为股票代币。股票代币由第三方发行，并非 CAISSON；发行方决定谁可以持有，并可暂停或冻结。",
   "Majors": "主流",

@@ -1,6 +1,6 @@
 // Server only: imported by the page (a server component), never by client code.
 import { INDEXER_URL, SERVER_URL } from "./config";
-import { quoteDecimals, quoteSymbol, STOCK_QUOTES } from "./app/quotes";
+import { MEME_QUOTES, quoteDecimals, quoteSymbol, STOCK_QUOTES } from "./app/quotes";
 import { fmtAmt, fmtFee, type TapeItem } from "./tape";
 
 const T = 1500; // ms; the page never waits long for a sleeping backend
@@ -33,29 +33,32 @@ const imgPath = (u: unknown) => {
   return m ? `/api/x/img/${m[1]}` : null;
 };
 
-/** A tokenised stock the launcher allows as a pair right now, with its dollar price. */
-export type OpenStock = { address: string; symbol: string; name: string; usd: number };
+/** A tokenised stock or a meme coin the launcher allows as a pair right now, with its dollar price. */
+export type OpenPair = { address: string; symbol: string; name: string; usd: number };
+/** `share` is CAISSON's part of the trade tax for coins launched now, in basis points; null until the launcher was read. */
+export type OpenPairs = { stocks: OpenPair[]; memes: OpenPair[]; share: number | null };
 
-type Terms = { quotes?: { quote: string; enabled: boolean; usd: number | null }[] };
+type Terms = { platformShareBps?: number; quotes?: { quote: string; enabled: boolean; usd: number | null }[] };
 const FRESH = 60_000;
-let known: { at: number; list: OpenStock[] } | null = null;
+let known: { at: number; list: OpenPairs } | null = null;
 let asking: Promise<void> | null = null;
 
 /**
- * Stocks open for launches, read from the launcher through our indexer. The answer is kept for a minute and refreshed
- * behind the visitor, so only the very first visit after a restart waits. No answer yet = no stock is mentioned.
+ * Stocks and meme coins open for launches, and CAISSON's share right now, read from the launcher through our indexer. The answer is kept for a minute and refreshed
+ * behind the visitor, so only the very first visit after a restart waits. No answer yet = none is mentioned.
  */
-export async function openStocks(): Promise<OpenStock[]> {
+export async function openPairs(): Promise<OpenPairs> {
   if (!known || Date.now() - known.at > FRESH) {
     asking ??= get<Terms>(`${INDEXER_URL}/terms`, 8000).then((t) => {
       if (!Array.isArray(t?.quotes)) return;
       const open = new Map(t.quotes.filter((q) => q.enabled && q.usd).map((q) => [String(q.quote).toLowerCase(), Number(q.usd)]));
-      const list = STOCK_QUOTES.flatMap((s) => (open.has(s.address) ? [{ address: s.address, symbol: s.symbol, name: s.name, usd: open.get(s.address)! }] : []));
-      known = { at: Date.now(), list };
+      const now = (all: readonly { address: string; symbol: string; name: string }[]): OpenPair[] =>
+        all.flatMap((s) => (open.has(s.address) ? [{ address: s.address, symbol: s.symbol, name: s.name, usd: open.get(s.address)! }] : []));
+      known = { at: Date.now(), list: { stocks: now(STOCK_QUOTES), memes: now(MEME_QUOTES), share: typeof t.platformShareBps === "number" ? t.platformShareBps : null } };
     }).finally(() => { asking = null; });
     if (!known) await Promise.race([asking, new Promise((ok) => setTimeout(ok, T))]);
   }
-  return known?.list ?? [];
+  return known?.list ?? { stocks: [], memes: [], share: null };
 }
 
 /**

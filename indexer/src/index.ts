@@ -227,7 +227,7 @@ ponder.on('CaissonHook:Swapped', async ({ event, context }) => {
     txHash: event.transaction.hash,
     firstBuy,
   });
-  // market cap in quote units that counts as graduated: about $60K (700 OKB, 60,000 USDC, a fixed number per stock)
+  // market cap in quote units that counts as graduated: about $60K (700 OKB, 60,000 USDC, a fixed number per stock or meme coin)
   const mark = graduateAt(row.quote);
   const graduates = row.graduatedAt === null && mark !== undefined && priceE18 / E9 >= mark;
   await context.db.update(coin, { address: token }).set((r) => ({

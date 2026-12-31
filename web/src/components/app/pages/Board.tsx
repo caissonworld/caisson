@@ -111,7 +111,7 @@ export function Board() {
   const t = useT();
   const now = useNow(1);
   const [tab, setTab] = useState<Tab>("trending");
-  const [quote, setQuote] = useState<"all" | "okb" | "usdc" | "stock">("all");
+  const [quote, setQuote] = useState<"all" | "okb" | "usdc" | "stock" | "meme">("all");
   const [view, setView] = useState<"grid" | "rows">("grid");
   const { data: coins } = useApi<Coin[]>(`${PATH[tab]}${quote === "all" ? "" : `&quote=${quote}`}`, 8000);
   const { data: trending } = useApi<Coin[]>(PATH.trending, 8000);
@@ -176,7 +176,7 @@ export function Board() {
               ]}
             />
             <div className="a-right">
-              <Select value={quote} onChange={setQuote} prefix={t("Pair")} align="right" options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }, { value: "stock", label: t("Stocks") }]} />
+              <Select value={quote} onChange={setQuote} prefix={t("Pair")} align="right" options={[{ value: "all", label: t("All") }, { value: "okb", label: "OKB" }, { value: "usdc", label: "USDC" }, { value: "stock", label: t("Stocks") }, { value: "meme", label: t("Meme coins") }]} />
               <div className="a-viewtog" role="group" aria-label={t("View")}>
                 <button type="button" aria-pressed={view === "grid"} aria-label={t("Cards")} onClick={() => setView("grid")}><Ic n="grid" /></button>
                 <button type="button" aria-pressed={view === "rows"} aria-label={t("Table")} onClick={() => setView("rows")}><Ic n="rows" /></button>

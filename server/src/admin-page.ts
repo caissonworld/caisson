@@ -74,6 +74,12 @@ export const ADMIN_HTML = String.raw`<!doctype html>
   </div>
 
   <div class="card">
+    <h2>Meme coin pairs</h2>
+    <p class="note">New coins can be priced in these meme coins. The dollar values are the same as for stocks ($3,000 / $5,000, first buy up to $85 / $153), worked out from the price when the button is pressed. Meme coins move fast: when a pair says NEEDS AN UPDATE, press "Update to the current price". New launches only.</p>
+    <div id="memes"></div>
+  </div>
+
+  <div class="card">
     <h2>Boost prices (OKB)</h2>
     <div class="row">1 hour <input type="number" id="p0" step="0.01"> · 6 hours <input type="number" id="p1" step="0.01"> · 24 hours <input type="number" id="p2" step="0.01"></div>
     <div class="row"><button data-act="plans">Save prices (3 transactions)</button><span class="note">0 switches a plan off.</span></div>
@@ -128,13 +134,17 @@ async function load() {
     ['CAISSON share not yet sent', okb(s.platformFees.okb) + ' OKB · ' + (Number(s.platformFees.usdc) / 1e6).toFixed(2) + ' USDC'],
   ];
   $('state').innerHTML = kv.map(([k, v]) => '<div>' + k + '</div><div><code>' + v + '</code></div>').join('');
-  $('stocks').innerHTML = (s.stocks || []).map((x) => {
-    const now = x.usd ? '$' + x.usd.toFixed(2) : 'price not read yet';
-    const set = x.enabled ? 'ON, opening market cap ' + okb(x.mcapLow) + ' / ' + okb(x.mcapHigh) + ' ' + x.symbol + ' (worth $' + Math.round(Number(BigInt(x.mcapLow)) / 1e18 * x.usd).toLocaleString('en-US') + ' / $' + Math.round(Number(BigInt(x.mcapHigh)) / 1e18 * x.usd).toLocaleString('en-US') + ')' : 'off';
+  const pairRow = (x) => {
+    const now = x.usd ? '$' + (x.usd >= 1 ? x.usd.toFixed(2) : x.usd.toPrecision(4)) : 'price not read yet';
+    const low = Number(BigInt(x.mcapLow)) / 1e18 * x.usd;
+    const off = x.enabled && x.usd && (low > s.pairUsd.mcapLow * 1.25 || low < s.pairUsd.mcapLow / 1.25) ? ' <b class="warn">NEEDS AN UPDATE</b>' : '';
+    const set = x.enabled ? 'ON, opening market cap ' + okb(x.mcapLow) + ' / ' + okb(x.mcapHigh) + ' ' + x.symbol + ' (worth $' + Math.round(Number(BigInt(x.mcapLow)) / 1e18 * x.usd).toLocaleString('en-US') + ' / $' + Math.round(Number(BigInt(x.mcapHigh)) / 1e18 * x.usd).toLocaleString('en-US') + ')' + off : 'off';
     const fee = BigInt(x.platformFees) > 0n ? ' <button class="ghost" data-stock="' + x.address + '" data-do="claim">Send ' + okb(x.platformFees) + ' ' + x.symbol + '</button>' : '';
     return '<div class="row"><b>' + x.name + '</b> <code>' + x.symbol + '</code> ' + now + ' · ' + set + '</div><div class="row"><button data-stock="' + x.address + '" data-do="on">' + (x.enabled ? 'Update to the current price' : 'Allow') + '</button>' + (x.enabled ? '<button class="ghost" data-stock="' + x.address + '" data-do="off">Close</button>' : '') + fee + '</div>';
-  }).join('');
-  document.querySelectorAll('button[data-stock]').forEach((b) => b.onclick = () => b.dataset.do === 'claim' ? send('claimPlatformFees', [b.dataset.stock]) : send('setQuoteStock', [b.dataset.stock, b.dataset.do === 'on']));
+  };
+  $('stocks').innerHTML = (s.stocks || []).map(pairRow).join('');
+  $('memes').innerHTML = (s.memes || []).map(pairRow).join('');
+  document.querySelectorAll('button[data-stock]').forEach((b) => b.onclick = () => b.dataset.do === 'claim' ? send('claimPlatformFees', [b.dataset.stock]) : send('setQuoteToken', [b.dataset.stock, b.dataset.do === 'on']));
   $('mLow').value = Number(BigInt(s.okb.mcapLow)) / 1e18; $('mHigh').value = Number(BigInt(s.okb.mcapHigh)) / 1e18;
   $('bLow').value = Number(BigInt(s.okb.firstBuyLow)) / 1e18; $('bHigh').value = Number(BigInt(s.okb.firstBuyHigh)) / 1e18;
   s.plans.forEach((p, i) => { $('p' + i).value = Number(BigInt(p.price)) / 1e18; });
@@ -183,7 +193,7 @@ document.querySelectorAll('button[data-act]').forEach((b) => b.onclick = async (
   if (a === 'pause') return send('setLaunchesPaused', [true]);
   if (a === 'unpause') return send('setLaunchesPaused', [false]);
   if (a === 'quoteOkb') return send('setQuoteOkb', [$('mLow').value, $('mHigh').value, $('bLow').value, $('bHigh').value]);
-  if (a === 'stocksOn') { for (const x of state.stocks.filter((x) => !x.enabled)) if (!(await send('setQuoteStock', [x.address, true]))) return; return; }
+  if (a === 'stocksOn') { for (const x of state.stocks.filter((x) => !x.enabled)) if (!(await send('setQuoteToken', [x.address, true]))) return; return; }
   if (a === 'plans') { for (const i of [0, 1, 2]) await send('setPlan', [i, $('p' + i).value]); return; }
   if (a === 'keeper') return send('setKeeper', [$('keeper').value.trim()]);
   if (a === 'treasury') return send('setTreasury', [$('treasury').value.trim()]);

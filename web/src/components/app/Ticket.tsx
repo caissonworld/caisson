@@ -9,6 +9,7 @@ import { buildTrade, NO_TAX, pairCoinRoute, quoteRoute, reversed } from "@/lib/a
 import { memeQuote, tokenQuote } from "@/lib/app/quotes";
 import { buildSwap, poolKeyOf, withSlippage, zeroForOne } from "@/lib/app/swap";
 import type { Coin } from "@/lib/app/types";
+import { FarMarks, FarPay, readTrip } from "./FarPay";
 import { Ic } from "./icons";
 import { usePermit2, type Permit } from "./permit";
 import { toast } from "./toast";
@@ -53,6 +54,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   const [text, setText] = useState("");
   const [slip, setSlip] = useState(300);
   const [quote, setQuote] = useState<{ key: string; out: bigint | null; error: string | null } | null>(null);
+  const [far, setFar] = useState(false); // paying with money that is on another network
   const { stage, setStage, allow } = usePermit2(tx);
   const { bal, reload } = useBalances(c);
 
@@ -81,6 +83,9 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   }, [text, inDec]);
   const have = bal ? (isBuy ? (zap ? bal.okb : bal.quote) : bal.token) : null;
   const spendable = have === null ? null : isBuy && native ? (have > GAS_RESERVE ? have - GAS_RESERVE : 0n) : have;
+
+  // a payment from another network that is still on its way opens where it was left
+  useEffect(() => { if (address && readTrip(address, c.address)) setFar(true); }, [address, c.address]);
 
   // live quote from the Uniswap v4 Quoter (it runs the real swap, hook and tax included, then reverts)
   const reqId = useRef(0);
@@ -187,13 +192,16 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
         <button type="button" data-side="sell" aria-pressed={!isBuy} onClick={() => { setSide("sell"); setText(""); }}>{t("Sell")}</button>
       </div>
 
-      {zapRoute ? (
-        <div className="a-paywith" role="group" aria-label={isBuy ? t("Pay with") : t("Receive in")}>
+      {zapRoute || isBuy ? (
+        <div className="a-paywith" data-wrap role="group" aria-label={isBuy ? t("Pay with") : t("Receive in")}>
           <span>{isBuy ? t("Pay with") : t("Receive in")}</span>
-          <button type="button" aria-pressed={useOkb} onClick={() => { setUseOkb(true); setText(""); }}><QuoteLogo symbol="OKB" />OKB</button>
-          <button type="button" aria-pressed={!useOkb} onClick={() => { setUseOkb(false); setText(""); }}><QuoteLogo symbol={c.quoteSymbol} />{c.quoteSymbol}</button>
+          {zapRoute ? <button type="button" aria-pressed={useOkb && !(far && isBuy)} onClick={() => { setUseOkb(true); setFar(false); setText(""); }}><QuoteLogo symbol="OKB" />OKB</button> : null}
+          <button type="button" aria-pressed={!(zapRoute && useOkb) && !(far && isBuy)} onClick={() => { setUseOkb(false); setFar(false); setText(""); }}><QuoteLogo symbol={c.quoteSymbol} />{c.quoteSymbol}</button>
+          {isBuy ? <button type="button" data-far aria-pressed={far} onClick={() => setFar(true)}><FarMarks />{t("Other network")}</button> : null}
         </div>
       ) : null}
+
+      {isBuy && far ? <FarPay c={c} /> : <>
 
       <div className="a-amount">
         <div className="a-amount-top">
@@ -242,6 +250,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
       <Btn kind={!address ? "dark" : isBuy ? "buy" : "sell"} size="l" block step={stage === "swap" || stage === "approve" ? tx.step : "idle"} busy={stage === "permit"} disabled={!!address && (amountIn === 0n || short || (out === null && amountIn > 0n))} onClick={() => void submit()}>
         {label}
       </Btn>
+      </>}
     </div>
   );
 }

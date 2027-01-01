@@ -2,6 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { Icon } from "./Icons";
 import { T, TH } from "./Lang";
+import { NetMarks } from "./NetMarks";
 import { QuoteImg } from "./QuoteImg";
 import Link from "next/link";
 import type { OpenPair } from "@/lib/data";
@@ -148,6 +149,7 @@ function LaunchMarkup({ root, stocks, memes }: { root: RefObject<HTMLElement | n
           <li data-chip="pair"><img src="/assets/logos/okb.png" alt="" /><img src="/assets/logos/usdc.svg" alt="" />{stocks[0] && <QuoteImg symbol={stocks[0].symbol} />}{memes[0] && <QuoteImg symbol={memes[0].symbol} />}<span><T k={memes.length ? "s2.c1m" : stocks.length ? "s2.c1s" : "s2.c1"} /></span></li>
           <li data-chip="uni"><img className="g" src="/assets/logos/uniswap.svg" alt="" /><span><T k="s2.c2" /></span></li>
           <li data-chip="xl"><img src="/assets/logos/xlayer.png" alt="" /><span><T k="s2.c3" /></span></li>
+          <li><NetMarks /><span><T k="s2.c4" /></span></li>
         </ul>
         {stocks.length + memes.length > 0 && <Pairs stocks={stocks} memes={memes} />}
         <dl className="facts3 rv" style={v(3)}>

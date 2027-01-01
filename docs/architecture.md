@@ -50,7 +50,8 @@ flowchart TB
 | `keeper` | Spend a coin's burn reserve on that same coin, then burn it | Move tax, holders' dividends or liquidity |
 | `web` | Show data, prepare a transaction | Send it without the wallet |
 
-The browser only talks to `web`. Its `/api/x` and `/api/rpc` routes forward to the services and the node.
+The browser gets CAISSON's data from `web`. Its `/api/x` and `/api/rpc` routes forward to the services and the node. Only a
+payment from another network goes elsewhere: the browser asks LI.FI for the offer itself.
 
 ## Life of a launch
 
@@ -111,6 +112,21 @@ dollars. Every token listed there had about $150,000 or more in that pool when i
 Meme coins work the same way, listed in the same file with their deepest pool against OKB. Their dollar price is the pool's
 price in OKB times the price of OKB, and the route is one step shorter: OKB to the meme coin, to the coin. Their price moves
 faster than a stock's, so the admin page marks a pair whose opening amount is more than 25% off.
+
+## Paying from another network
+
+[`web/src/lib/app/far.ts`](../web/src/lib/app/far.ts) asks [LI.FI](https://li.fi) for an offer from Ethereum, Base, BNB Chain
+or Arbitrum to OKB on X Layer. There are two transactions, both signed by the buyer:
+
+1. On the first network, the payment goes to LI.FI's contract. OKB arrives in the same wallet on X Layer.
+2. On X Layer, that OKB buys the coin with the same router call as any other buy. The hook sees a normal trade.
+
+No CAISSON contract or server holds the money at any point. Before the wallet opens, the app compares the offer with what
+the buyer asked for and refuses it when something differs: the asset, the amount, the contract, the receiver or the network
+written in the call data, a minimum below 97% of the estimate, or a loss above 12%. Approvals are for the exact amount.
+
+The crossing is remembered in the browser, so a reload continues where it was. Wallets that are contracts are turned away,
+because the same address on X Layer may not belong to the same person.
 
 ## Buyback and burn
 

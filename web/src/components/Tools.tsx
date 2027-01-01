@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "./Icons";
 import { T, TH } from "./Lang";
+import { NetMarks } from "./NetMarks";
 import { LiveBlock, OkbUsd, okbOr, useLive } from "./Live";
 import { TAB_EVENT } from "./Nav";
 
@@ -200,6 +201,7 @@ function TradePane({ on }: { on: boolean }) {
       </div>
       <aside className="t-box">
         <div className="bs"><span className="on">Buy</span><span>Sell</span></div>
+        <div className="pw"><small>Pay with</small><span className="on"><img src="/assets/logos/okb.png" alt="" />OKB</span><span><NetMarks />Other network</span></div>
         <div className="amt"><small>You pay</small><b>0.50</b><span><img src="/assets/logos/okb.png" alt="" />OKB</span></div>
         <ul className="quick"><li>0.1</li><li className="on">0.5</li><li>1</li><li>Max</li></ul>
         <div className="amt"><small>You get</small><b>≈ {fmt(Math.round((0.5 * okbOr(okb) * 0.97) / usdp / 10) * 10)}</b><span><img src="/assets/coins/koi.jpg" alt="" />KOI</span></div>

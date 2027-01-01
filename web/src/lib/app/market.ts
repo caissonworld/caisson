@@ -96,6 +96,13 @@ export function pairCoinRoute(coin: Hex, quote: string, hook: Hex): Hop[] | null
     { pool: coinPool(coin, stockToken, hook), from: stockToken, to: coin },
   ];
 }
+/** OKB into any CAISSON coin, whatever it is paired with: the second half of paying from another network. */
+export function okbRoute(coin: Hex, quote: string, hook: Hex): Hop[] {
+  const pair = pairCoinRoute(coin, quote, hook);
+  if (pair) return pair;
+  if (same(quote, NATIVE)) return [{ pool: coinPool(coin, NATIVE, hook), from: NATIVE, to: coin }];
+  return [{ pool: BASE[0]!, from: WOKB, to: MX.usdc }, { pool: coinPool(coin, MX.usdc, hook), from: MX.usdc, to: coin }];
+}
 /** A CAISSON coin's own locked pool. */
 function coinPool(coin: Hex, quote: Hex, hook: Hex): MarketPool {
   const [t0, t1] = low(coin) < low(quote) ? [coin, quote] : [quote, coin];

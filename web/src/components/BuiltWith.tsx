@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { T } from "./Lang";
 
 type Item = { name: string; logo: string; glyph?: boolean; soon?: boolean };
-const L = "/assets/logos/";
+const L = "/assets/logos/", N = L + "nets/";
 /** Only what CAISSON really uses today; planned pieces carry a "Soon" tag. */
 const ITEMS: Item[] = [
   { name: "X Layer", logo: L + "xlayer.png" },
   { name: "OKB", logo: L + "okb.png" },
   { name: "USDC", logo: L + "usdc.svg" },
   { name: "Uniswap v4", logo: L + "uniswap.svg", glyph: true },
+  { name: "Ethereum", logo: N + "eth.svg" },
+  { name: "Base", logo: N + "base.svg" },
+  { name: "BNB Chain", logo: N + "bnb.svg" },
+  { name: "Arbitrum", logo: N + "arbitrum.svg" },
   { name: "OKX Wallet", logo: L + "okx-wallet.svg" },
   { name: "Rabby", logo: L + "rabby.svg", glyph: true },
   { name: "MetaMask", logo: L + "metamask.svg", glyph: true },

@@ -4,6 +4,7 @@ import { createPublicClient, createWalletClient, custom, defineChain, http, Base
 import { privateKeyToAccount } from "viem/accounts";
 import type { Deployment } from "@/lib/app/chain";
 import { CHAIN_ID, XL } from "@/lib/app/chain";
+import { netOf } from "@/lib/app/far";
 import { refresh } from "@/lib/app/api";
 import { trNow } from "@/lib/app/i18n";
 import { toast } from "./toast";
@@ -34,6 +35,8 @@ type Ctx = {
   disconnect: () => void;
   /** A signer for the connected wallet, already on X Layer. Opens the wallet list when nothing is connected. */
   signer: () => Promise<WalletClient | null>;
+  /** Sends one transaction on another network (paying from there). Null when nothing is connected. */
+  sendOn: (net: number, tx: { to: Hex; data: Hex; value: bigint }) => Promise<Hex | null>;
 };
 const WalletCtx = createContext<Ctx | null>(null);
 export const useWallet = () => {
@@ -41,6 +44,24 @@ export const useWallet = () => {
   if (!c) throw new Error("useWallet outside <WalletProvider>");
   return c;
 };
+
+type Net = { id: number; name: string; coin: string; rpc: string; explorer: string };
+/** Puts the wallet on a network, and teaches it that network first when it does not know it. */
+async function moveTo(provider: Eip1193, n: Net) {
+  const hex = `0x${n.id.toString(16)}`;
+  const now = (await provider.request({ method: "eth_chainId" })) as string;
+  if (now?.toLowerCase() === hex) return;
+  try {
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
+  } catch (e) {
+    const err = e as { code?: number; data?: { originalError?: { code?: number } } };
+    if (err.code !== 4902 && err.data?.originalError?.code !== 4902) throw e;
+    await provider.request({
+      method: "wallet_addEthereumChain",
+      params: [{ chainId: hex, chainName: n.name, nativeCurrency: { name: n.coin, symbol: n.coin, decimals: 18 }, rpcUrls: [n.rpc], blockExplorerUrls: [n.explorer] }],
+    });
+  }
+}
 
 const LAST = "caisson.wallet";
 const KNOWN_ICONS: Record<string, string> = {
@@ -151,27 +172,27 @@ export function WalletProvider({ d, children }: { d: Deployment; children: React
       setModal(true);
       return null;
     }
-    if (o.provider) {
-      const hex = `0x${CHAIN_ID.toString(16)}`;
-      const now = (await o.provider.request({ method: "eth_chainId" })) as string;
-      if (now?.toLowerCase() !== hex) {
-        try {
-          await o.provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
-        } catch (e) {
-          if ((e as { code?: number }).code !== 4902) throw e;
-          await o.provider.request({
-            method: "wallet_addEthereumChain",
-            params: [{ chainId: hex, chainName: "X Layer", nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: ["https://rpc.xlayer.tech"], blockExplorerUrls: [XL.explorer] }],
-          });
-        }
-      }
-    }
+    if (o.provider) await moveTo(o.provider, { id: CHAIN_ID, name: "X Layer", coin: "OKB", rpc: "https://rpc.xlayer.tech", explorer: XL.explorer });
     return c;
   }, []);
 
+  const sendOn = useCallback(async (net: number, tx: { to: Hex; data: Hex; value: bigint }) => {
+    const o = active.current, account = client.current?.account;
+    if (!o || !account) {
+      setModal(true);
+      return null;
+    }
+    if (!o.provider) throw new Error("Test wallets live on the local X Layer only");
+    const n = netOf(net);
+    await moveTo(o.provider, n);
+    // viem asks the wallet for its network once more before sending, and refuses when it is not this one
+    const chain = defineChain({ id: n.id, name: n.name, nativeCurrency: { name: n.coin, symbol: n.coin, decimals: 18 }, rpcUrls: { default: { http: [n.rpc] } } });
+    return createWalletClient({ account, chain, transport: custom(o.provider) }).sendTransaction({ account, chain, ...tx });
+  }, []);
+
   const value = useMemo<Ctx>(
-    () => ({ d, pub, address, walletName, options, connecting, modal, openModal: () => setModal(true), closeModal: () => setModal(false), connect: (o) => connectTo(o), disconnect, signer }),
-    [d, pub, address, walletName, options, connecting, modal, connectTo, disconnect, signer],
+    () => ({ d, pub, address, walletName, options, connecting, modal, openModal: () => setModal(true), closeModal: () => setModal(false), connect: (o) => connectTo(o), disconnect, signer, sendOn }),
+    [d, pub, address, walletName, options, connecting, modal, connectTo, disconnect, signer, sendOn],
   );
   return <WalletCtx.Provider value={value}>{children}</WalletCtx.Provider>;
 }

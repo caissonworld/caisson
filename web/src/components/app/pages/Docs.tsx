@@ -96,6 +96,7 @@ export function Docs() {
           <section className="a-doc" id="trade">
             <h2>{t("Trading")}</h2>
             <p>{t("Buys and sells go through the official Uniswap Universal Router. Buying with OKB is one transaction. Selling, or buying with USDC, needs a one-time approval for that token and then a free signature. The amount you see already includes the trade tax, and the trade is cancelled if the price moves past your slippage limit.")}</p>
+            <p>{t("You can also pay with ETH, BNB, USDC or USDT that you hold on Base, BNB Chain, Arbitrum or Ethereum. It takes two confirmations. The first one sends your money through LI.FI, and it arrives as OKB in your own X Layer wallet, usually in under a minute. The second one buys the coin with that OKB. CAISSON never holds the money and adds no fee. LI.FI and the bridge it picks keep a small part, which you see before you confirm.")}</p>
           </section>
           <section className="a-doc" id="any">
             <h2>{t("Any token on X Layer")}</h2>

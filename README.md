@@ -109,6 +109,21 @@ CAISSON's own share is 0% for coins launched before 2 January 2027 (00:16:50 UTC
 The contract caps it at 20% of the tax, makes any increase wait 48 hours in public, and never applies a new share to a
 coin that already launched. The [live terms](https://caisson.world/app/terms) show the share right now and its history.
 
+## Paying from another network
+
+A buyer does not need OKB first. On the page of any coin launched here they can pay with:
+
+| From | With |
+| --- | --- |
+| Ethereum | ETH, USDC, USDT |
+| Base | ETH, USDC |
+| BNB Chain | BNB, USDT, USDC |
+| Arbitrum | ETH, USDC, USDT |
+
+[LI.FI](https://li.fi) brings the payment to X Layer, where it arrives as OKB in the buyer's own wallet. A second confirmation
+buys the coin. In between, the buyer can stop and keep the OKB. CAISSON adds no fee; the crossing itself has a cost, shown
+before anything is signed. How an offer is checked: [Architecture](docs/architecture.md#paying-from-another-network).
+
 ## The app
 
 | Page | What it does |
@@ -194,6 +209,7 @@ cd contracts && forge test --no-match-path "test/fork/*"    # unit, fuzz and inv
 npm run typecheck                                           # server and indexer
 npm --prefix web run build                                  # web app, types included
 npx tsx scripts/stock-zap-test.ts                           # buy and sell every stock and meme pair with OKB (needs the fork)
+npx tsx scripts/far-test.ts check                           # paying from another network: altered offers must be refused
 ```
 
 ## Security

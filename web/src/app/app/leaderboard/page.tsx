@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Leaderboard } from "@/components/app/pages/Info";
+import { Leaderboard } from "@/components/app/pages/Leaderboard";
 
 export const metadata: Metadata = { title: "Leaderboard" };
 

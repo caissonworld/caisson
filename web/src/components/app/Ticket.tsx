@@ -5,10 +5,12 @@ import { chainNow, useNow } from "@/lib/app/api";
 import { erc20Abi, NATIVE, quoterAbi, XL } from "@/lib/app/chain";
 import { amount as fmtAmount, bps, isNative, quoteDecimals, quoteUsdOf, tokens as fmtTokens, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
-import { buildTrade, NO_TAX, pairCoinRoute, quoteRoute, reversed } from "@/lib/app/market";
+import { buildShared } from "@/lib/app/affiliate";
+import { buildTrade, NO_TAX, ownRoute, pairCoinRoute, quoteRoute, reversed } from "@/lib/app/market";
 import { memeQuote, tokenQuote } from "@/lib/app/quotes";
 import { buildSwap, poolKeyOf, withSlippage, zeroForOne } from "@/lib/app/swap";
 import type { Coin } from "@/lib/app/types";
+import { allowShared, EarnerLine, useEarner } from "./Affiliate";
 import { FarMarks, FarPay, readTrip } from "./FarPay";
 import { Ic } from "./icons";
 import { usePermit2, type Permit } from "./permit";
@@ -57,6 +59,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
   const [far, setFar] = useState(false); // paying with money that is on another network
   const { stage, setStage, allow } = usePermit2(tx);
   const { bal, reload } = useBalances(c);
+  const { earner, check } = useEarner(c);
 
   const isBuy = side === "buy";
   // A coin paired with a stock token or a meme coin can be traded in OKB as well: one transaction swaps OKB into the
@@ -156,15 +159,24 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
     const tokenIn = (isBuy ? c.quote : c.address) as Hex;
     const erc20In = !(isBuy && native);
     try {
+      // a trade that pays an affiliate goes through that contract, which needs its own allowance instead of Permit2
+      const pays = await check(isBuy);
       let permit: Permit | undefined;
-      if (erc20In) {
+      if (pays && erc20In) {
+        setStage("approve");
+        const s = isBuy ? paySym : `$${c.symbol}`;
+        if (!(await allowShared(w, tx, tokenIn, t("Approve {s}", { s }), amountIn, isBuy ? 0n : (bal?.token ?? 0n)))) return;
+      } else if (erc20In) {
         const ok = await allow(tokenIn, isBuy ? paySym : `$${c.symbol}`, amountIn);
         if (!ok) return setStage("");
         permit = ok.permit;
       }
       setStage("swap");
       const deadline = BigInt(chainNow() + 1200);
-      const call = zap
+      const route = isBuy ? (zap ? zapRoute! : ownRoute(c.address, c.quote, d.hook)) : reversed(zap ? zapRoute! : ownRoute(c.address, c.quote, d.hook));
+      const call = pays
+        ? buildShared({ side, route, money: zap ? NATIVE : c.quote, amountIn, minOut, feeTo: d.hook, feeBps: 0, deadline, affiliate: d.affiliate!, coin: c.address, link: pays, trader: address })
+        : zap
         ? buildTrade({ side, route: isBuy ? zapRoute! : reversed(zapRoute!), money: NATIVE, amountIn, minOut, feeTo: d.hook, feeBps: 0, permit, deadline })
         : buildSwap({ key, quote: c.quote, isBuy, amountIn, minOut, deadline, permit });
       const outText = isBuy ? `${fmtTokens(out)} $${c.symbol}` : fmtAmount(units(out, qDec), paySym);
@@ -176,6 +188,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
       if (r) {
         setText("");
         void reload();
+        void check(isBuy); // the first buy through a link ties the two wallets on chain
         setTimeout(() => void reload(), 2500);
       }
     } catch (e) {
@@ -233,6 +246,7 @@ export function Ticket({ c, okbUsd, initialSide = "buy" }: { c: Coin; okbUsd: nu
         </div>
         <div><dt>{t("Minimum")}<Tip text={t("If the price moves and you would get less than this, the trade is cancelled.")} /></dt><dd>{minOut === null || amountIn === 0n ? "–" : isBuy ? `${fmtTokens(minOut)} ${c.symbol}` : fmtAmount(units(minOut, outDec), paySym)}</dd></div>
         <div><dt>{t("Trade tax")}<Tip text={t("Fixed at launch. Taken in {q}, never in the coin, and already included in the amounts shown.", { q: c.quoteSymbol })} /></dt><dd>{bps(c.taxBps)}</dd></div>
+        {earner(isBuy) ? <EarnerLine a={earner(isBuy)!} /> : null}
         {zap && memeQuote(c.quote) ? <div><dt>{t("OKB to {q} swap", { q: c.quoteSymbol })}<Tip text={t("Kept by the {q} pool each time OKB is swapped into it or back, not by CAISSON. Already included in the amounts shown.", { q: c.quoteSymbol })} /></dt><dd>≈ {memeQuote(c.quote)!.poolFee}%</dd></div> : null}
         <div>
           <dt>{t("Slippage")}</dt>

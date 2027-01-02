@@ -1,5 +1,5 @@
 import { ponder, type Context } from 'ponder:registry';
-import { balance, boost, boostPlan, claim, coin, setting, shareEvent, stats, trade } from 'ponder:schema';
+import { balance, boost, boostPlan, claim, coin, referral, referralTrade, setting, shareEvent, stats, trade } from 'ponder:schema';
 import { parseAbi, parseEventLogs, type Log } from 'viem';
 import { caissonTokenAbi } from '../../shared/abi';
 import { getDeployment, networkName, NATIVE, XLAYER } from '../../shared/deployments';
@@ -9,6 +9,7 @@ import { openSqrtPrice, priceE18FromSqrt } from './v4price';
 const d = getDeployment(networkName());
 const POOL_MANAGER = d.poolManager.toLowerCase();
 const LAUNCHER = d.launcher.toLowerCase();
+const AFFILIATE = d.affiliate?.toLowerCase();
 const ZERO = 0n;
 const BPS = 10_000n;
 const E9 = 10n ** 9n;
@@ -46,6 +47,7 @@ type StatsDelta = Partial<{
   holdersEarned: bigint;
   burnEarned: bigint;
   platformEarned: bigint;
+  affiliateEarned: bigint;
   boostRevenue: bigint;
 }>;
 
@@ -63,6 +65,7 @@ async function bumpStats(context: Ctx, id: string, s: StatsDelta) {
       holdersEarned: s.holdersEarned ?? ZERO,
       burnEarned: s.burnEarned ?? ZERO,
       platformEarned: s.platformEarned ?? ZERO,
+      affiliateEarned: s.affiliateEarned ?? ZERO,
       boostRevenue: s.boostRevenue ?? ZERO,
     })
     .onConflictDoUpdate((r) => ({
@@ -75,6 +78,7 @@ async function bumpStats(context: Ctx, id: string, s: StatsDelta) {
       holdersEarned: r.holdersEarned + (s.holdersEarned ?? ZERO),
       burnEarned: r.burnEarned + (s.burnEarned ?? ZERO),
       platformEarned: r.platformEarned + (s.platformEarned ?? ZERO),
+      affiliateEarned: r.affiliateEarned + (s.affiliateEarned ?? ZERO),
       boostRevenue: r.boostRevenue + (s.boostRevenue ?? ZERO),
     }));
 }
@@ -172,6 +176,10 @@ ponder.on('CaissonLauncher:Launched', async ({ event, context }) => {
     platformEarned: ZERO,
     buybackSpent: ZERO,
     tokensBurned: ZERO,
+    affiliateOpen: false,
+    affiliateBps: 0,
+    affiliateOwner: null,
+    affiliateEarned: ZERO,
     graduatedAt: null,
     lastTradeAt: event.block.timestamp,
   });
@@ -196,7 +204,60 @@ ponder.on('CaissonLauncher:LaunchTerms', async ({ event, context }) => {
 });
 
 ponder.on('CaissonLauncher:CreatorChanged', async ({ event, context }) => {
-  await context.db.update(coin, { address: event.args.token }).set({ creator: event.args.next });
+  // An open affiliate offer holds the creator role for the creator, who stays the coin's creator everywhere here.
+  const { token, next } = event.args;
+  const open = next.toLowerCase() === AFFILIATE;
+  await context.db.update(coin, { address: token }).set((r) => ({ affiliateOpen: open, creator: open ? (r.affiliateOwner ?? r.creator) : next }));
+});
+
+// ------------------------------------------------------------------ affiliates
+
+ponder.on('CaissonAffiliate:Opened', async ({ event, context }) => {
+  await context.db.update(coin, { address: event.args.coin }).set({ affiliateOwner: event.args.owner, affiliateBps: event.args.bps });
+});
+
+ponder.on('CaissonAffiliate:ShareChanged', async ({ event, context }) => {
+  await context.db.update(coin, { address: event.args.coin }).set({ affiliateBps: event.args.bps });
+});
+
+ponder.on('CaissonAffiliate:Brought', async ({ event, context }) => {
+  const { coin: token, trader, affiliate } = event.args;
+  await context.db.insert(referral).values({ id: `${token}-${trader}`.toLowerCase(), coin: token, trader, affiliate, timestamp: event.block.timestamp }).onConflictDoNothing();
+});
+
+ponder.on('CaissonAffiliate:Earned', async ({ event, context }) => {
+  const { coin: token, affiliate, trader, isBuy, amount } = event.args;
+  await context.db.insert(referralTrade).values({ id: event.id, coin: token, affiliate, trader, isBuy, amount, timestamp: event.block.timestamp, txHash: event.transaction.hash });
+  const row = await context.db.update(coin, { address: token }).set((r) => ({ affiliateEarned: r.affiliateEarned + amount }));
+  await bumpStats(context, row.quote, { affiliateEarned: amount });
+});
+
+ponder.on('CaissonAffiliate:Claimed', async ({ event, context }) => {
+  const row = await context.db.find(coin, { address: event.args.coin });
+  await context.db.insert(claim).values({
+    id: event.id,
+    coin: event.args.coin,
+    quote: row?.quote ?? NATIVE,
+    who: event.args.affiliate,
+    kind: 'AFFILIATE',
+    amount: event.args.amount,
+    timestamp: event.block.timestamp,
+    txHash: event.transaction.hash,
+  });
+});
+
+ponder.on('CaissonAffiliate:OwnerPaid', async ({ event, context }) => {
+  const row = await context.db.find(coin, { address: event.args.coin });
+  await context.db.insert(claim).values({
+    id: event.id,
+    coin: event.args.coin,
+    quote: row?.quote ?? NATIVE,
+    who: event.args.owner,
+    kind: 'CREATOR',
+    amount: event.args.amount,
+    timestamp: event.block.timestamp,
+    txHash: event.transaction.hash,
+  });
 });
 
 // ------------------------------------------------------------------ trades
@@ -285,6 +346,7 @@ ponder.on('CaissonHook:BuybackBurned', async ({ event, context }) => {
 // ------------------------------------------------------------------ payouts
 
 ponder.on('CaissonHook:CreatorFeesClaimed', async ({ event, context }) => {
+  if (event.args.creator.toLowerCase() === AFFILIATE) return; // on its way to the creator and the affiliates (OwnerPaid, Claimed)
   const row = await context.db.find(coin, { address: event.args.token });
   await context.db.insert(claim).values({
     id: event.id,

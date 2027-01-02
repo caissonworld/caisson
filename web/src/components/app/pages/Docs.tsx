@@ -14,6 +14,7 @@ const SECTIONS = [
   ["tax", "The trade tax"],
   ["first", "Anti-sniper rule and first buy"],
   ["trade", "Trading"],
+  ["affiliate", "Affiliates"],
   ["any", "Any token on X Layer"],
   ["graduated", "Graduated"],
   ["scan", "Scan"],
@@ -48,7 +49,7 @@ export function Docs() {
       </div>
       <div className="a-docs">
         <nav className="a-toc" aria-label={t("Contents")}>
-          {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={here === id ? "true" : undefined}>{t(label)}</a>)}
+          {SECTIONS.filter(([id]) => id !== "affiliate" || terms?.contracts.affiliate).map(([id, label]) => <a key={id} href={`#${id}`} aria-current={here === id ? "true" : undefined}>{t(label)}</a>)}
         </nav>
         <div>
           <section className="a-doc" id="what">
@@ -98,6 +99,21 @@ export function Docs() {
             <p>{t("Buys and sells go through the official Uniswap Universal Router. Buying with OKB is one transaction. Selling, or buying with USDC, needs a one-time approval for that token and then a free signature. The amount you see already includes the trade tax, and the trade is cancelled if the price moves past your slippage limit.")}</p>
             <p>{t("You can also pay with ETH, BNB, USDC or USDT that you hold on Base, BNB Chain, Arbitrum or Ethereum. It takes two confirmations. The first one sends your money through LI.FI, and it arrives as OKB in your own X Layer wallet, usually in under a minute. The second one buys the coin with that OKB. CAISSON never holds the money and adds no fee. LI.FI and the bridge it picks keep a small part, which you see before you confirm.")}</p>
           </section>
+          {terms?.contracts.affiliate ? (
+            <section className="a-doc" id="affiliate">
+              <h2>{t("Affiliates")}</h2>
+              <p>{t("A creator can share 10% to 50% of their own part of the trade tax with people who bring traders. It is closed until the creator opens it for a coin in Creator Center, and older coins can join too.")}</p>
+              <ul>
+                <li>{t("Anyone with a wallet can copy a link on the coin page or on the Affiliate page.")}</li>
+                <li>{t("The first buy someone makes through a link ties them to that wallet, for that coin. Their later buys and sells on CAISSON count as well.")}</li>
+                <li>{t("The trader pays the same tax as always. The affiliate's part comes out of the creator's part. Holders, the buyback and CAISSON are not affected, and CAISSON takes nothing from it.")}</li>
+                <li>{t("Earnings are booked in the same transaction as the trade and wait in the affiliate contract until they are claimed. They are paid in the asset the coin is priced in.")}</li>
+                <li>{t("The creator can change the share for later trades or close it. What was earned before stays with the affiliate.")}</li>
+              </ul>
+              <p>{t("Trades made on other sites, and your own trades through your own link, do not count. While it is open, the affiliate contract holds the coin's creator role for the creator and gives it back when they close it.")}</p>
+              <div><Btn kind="line" href="/app/affiliate" arrow>{t("Coins that share with you")}</Btn></div>
+            </section>
+          ) : null}
           <section className="a-doc" id="any">
             <h2>{t("Any token on X Layer")}</h2>
             <p>{t("Trade lists every token with a Uniswap pool on X Layer. For tokens that were not launched here, CAISSON takes 0.5% of the trade in OKB or USDC. It is shown before you sign and is part of the same transaction: there is no CAISSON contract in between and nothing to deposit. Before you buy, the page simulates a buy and a sell to show whether both go through and what they cost.")}</p>

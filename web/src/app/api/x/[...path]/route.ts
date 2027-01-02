@@ -105,6 +105,14 @@ async function enrich(v: unknown, hide: Set<string>): Promise<unknown> {
 }
 const HIDDEN = Symbol("hidden");
 
+async function withEdits(coin: Json): Promise<void> {
+  const p = await get<{ profile: { links?: Record<string, string>; description?: string; timestamp?: number } | null }>(`${SERVER_URL}/profile/${String(coin.address)}`, 3000);
+  if (!p?.profile) return;
+  coin.links = p.profile.links ?? coin.links;
+  if (typeof p.profile.description === "string") coin.description = p.profile.description;
+  coin.profileEditedAt = p.profile.timestamp ?? null;
+}
+
 /** The visitor's address, so the metadata server can limit each visitor on their own. */
 const forwarded = (req: Request) => ({ "x-forwarded-for": req.headers.get("x-forwarded-for") ?? "" });
 
@@ -163,16 +171,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
   const hide = await hiddenSet();
   const body = await enrich(await r.json(), hide);
   if (body === HIDDEN) return json({ error: "not found" }, 404);
-  // a coin page: the creator's later edits (links, description) replace the launch values
-  if (head === "coins" && path.length === 2 && body && typeof body === "object" && isCoin((body as Json).coin)) {
-    const coin = (body as Json).coin as Json;
-    const p = await get<{ profile: { links?: Record<string, string>; description?: string; timestamp?: number } | null }>(`${SERVER_URL}/profile/${String(coin.address)}`, 3000);
-    if (p?.profile) {
-      coin.links = p.profile.links ?? coin.links;
-      if (typeof p.profile.description === "string") coin.description = p.profile.description;
-      coin.profileEditedAt = p.profile.timestamp ?? null;
-    }
-  }
+  // a coin page and the creator's own list: later edits (links, description) replace the launch values
+  const b = body as Json | null;
+  if (head === "coins" && path.length === 2 && isCoin(b?.coin)) await withEdits(b!.coin as Json);
+  if (head === "creator" && Array.isArray(b?.coins)) await Promise.all((b!.coins as Json[]).filter(isCoin).map(withEdits));
   return json(body);
 }
 

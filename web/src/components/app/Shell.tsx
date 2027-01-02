@@ -26,16 +26,20 @@ const NAV = [
   { href: "/app/explore", label: "Explore", icon: "compass" },
   { href: "/app/trade", label: "Trade", icon: "candles" },
   { href: "/app/scan", label: "Scan", icon: "shield" },
-  { href: "/app/creators", label: "Creators", icon: "user" },
+  { href: "/app/creators", label: "Creator Center", icon: "user" },
   { href: "/app/leaderboard", label: "Leaderboard", icon: "trophy" },
   { href: "/app/portfolio", label: "Portfolio", icon: "wallet" },
 ];
 const MORE = [
+  { href: "/app/affiliate", label: "Affiliate", icon: "gift" },
   { href: "/app/boost", label: "Boost", icon: "bolt" },
   { href: "/app/analytics", label: "Analytics", icon: "chart" },
   { href: "/app/terms", label: "Terms", icon: "doc" },
   { href: "/app/docs", label: "Docs", icon: "info" },
 ];
+/** Affiliate shows only where its contract exists. */
+const MORE_PLAIN = MORE.filter((m) => m.href !== "/app/affiliate");
+const useMore = () => (useWallet().d.affiliate ? MORE : MORE_PLAIN);
 const isHere = (path: string, href: string) => (href === "/app" ? path === "/app" : path === href || path.startsWith(`${href}/`));
 
 /** A thin bar across the top while the next page is on its way. */
@@ -117,7 +121,8 @@ function WalletButton() {
       </div>
       <hr />
       <Link href="/app/portfolio" className="a-menu-item" onClick={() => setOpen(false)}><Ic n="wallet" />{t("Portfolio")}</Link>
-      <Link href="/app/creators" className="a-menu-item" onClick={() => setOpen(false)}><Ic n="user" />{t("My coins")}</Link>
+      <Link href="/app/creators" className="a-menu-item" onClick={() => setOpen(false)}><Ic n="user" />{t("Creator Center")}</Link>
+      {w.d.affiliate ? <Link href="/app/affiliate" className="a-menu-item" onClick={() => setOpen(false)}><Ic n="gift" />{t("Affiliate earnings")}</Link> : null}
       <button type="button" className="a-menu-item" onClick={() => { setOpen(false); w.openModal(); }}><Ic n="swap" />{t("Switch wallet")}</button>
       <hr />
       <button type="button" className="a-menu-item" onClick={() => { setOpen(false); w.disconnect(); }}><Ic n="x" />{t("Disconnect")}</button>
@@ -159,6 +164,7 @@ function WalletModal() {
 function Command({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const router = useRouter();
+  const menu = useMore();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [sel, setSel] = useState(0);
@@ -204,13 +210,13 @@ function Command({ open, onClose }: { open: boolean; onClose: () => void }) {
     }
     if (isAddr) out.push({ key: "scan", go: `/app/scan?a=${debounced}`, node: <><span className="a-wglyph" style={{ width: 36, height: 36, borderRadius: 10, display: "grid", placeItems: "center", background: "var(--a-soft2)" }}><Ic n="shield" /></span><span className="a-grow"><b>{t("Scan this token")}</b> <span className="a-mono a-mute">{short(debounced)}</span></span></> });
     const ql = debounced.toLowerCase();
-    for (const p of [...NAV, ...MORE, { href: "/app/launch", label: "Launch", icon: "rocket" }]) {
+    for (const p of [...NAV, ...menu, { href: "/app/launch", label: "Launch", icon: "rocket" }]) {
       if (!ql || t(p.label).toLowerCase().includes(ql) || p.label.toLowerCase().includes(ql)) {
         out.push({ key: p.href, go: p.href, node: <><span style={{ width: 36, height: 36, borderRadius: 10, display: "grid", placeItems: "center", background: "var(--a-soft)" }}><Ic n={p.icon} /></span><b className="a-grow">{t(p.label)}</b><Ic n="arrow" /></> });
       }
     }
     return out;
-  }, [found, market, isAddr, debounced, t]);
+  }, [found, market, isAddr, debounced, t, menu]);
   const go = (href: string) => { onClose(); router.push(href); };
   return (
     <Modal open={open} onClose={onClose} className="a-cmd" width={620}>
@@ -247,6 +253,7 @@ function Top({ openSearch }: { openSearch: () => void }) {
   const path = usePathname();
   const { lang, setLang } = useLang();
   const { block, okb, beat } = useLive();
+  const menu = useMore();
   const [more, setMore] = useState(false);
   return (
     <header className="a-top">
@@ -262,12 +269,12 @@ function Top({ openSearch }: { openSearch: () => void }) {
           open={more}
           setOpen={setMore}
           trigger={
-            <button type="button" className="a-nav-link" aria-haspopup="menu" aria-expanded={more} aria-current={MORE.some((m) => isHere(path, m.href)) ? "page" : undefined} onClick={() => setMore(!more)}>
+            <button type="button" className="a-nav-link" aria-haspopup="menu" aria-expanded={more} aria-current={menu.some((m) => isHere(path, m.href)) ? "page" : undefined} onClick={() => setMore(!more)}>
               {t("More")}<Ic n="chev" />
             </button>
           }
         >
-          {MORE.map((m) => (
+          {menu.map((m) => (
             <Link key={m.href} href={m.href} className="a-menu-item" aria-current={isHere(path, m.href) ? "true" : undefined} onClick={() => setMore(false)}><Ic n={m.icon} />{t(m.label)}</Link>
           ))}
           <hr />
@@ -350,6 +357,7 @@ function ShellInner({ d, children }: { d: Deployment; children: ReactNode }) {
   const [search, setSearch] = useState(false);
   const [more, setMore] = useState(false);
   useNow(30); // keeps the chain clock in sync app-wide
+  const menu = useMore();
   const health = useApi<{ ok: boolean }>("/info", 20000);
 
   useEffect(() => {
@@ -380,7 +388,7 @@ function ShellInner({ d, children }: { d: Deployment; children: ReactNode }) {
       <TabBar openMore={() => setMore(true)} />
       <Modal open={more} onClose={() => setMore(false)} title={t("Menu")}>
         <div style={{ display: "grid", gap: 2 }}>
-          {[...NAV.slice(2), ...MORE].map((m) => (
+          {[...NAV.slice(2), ...menu].map((m) => (
             <Link key={m.href} href={m.href} className="a-menu-item" style={{ height: 48 }} aria-current={isHere(path, m.href) ? "true" : undefined}><Ic n={m.icon} />{t(m.label)}</Link>
           ))}
         </div>

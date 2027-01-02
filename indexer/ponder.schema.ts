@@ -40,6 +40,10 @@ export const coin = onchainTable(
     platformEarned: t.bigint().notNull(),
     buybackSpent: t.bigint().notNull(),
     tokensBurned: t.bigint().notNull(), // by buyback-and-burn (18 decimals)
+    affiliateOpen: t.boolean().notNull(), // the creator shares part of the creator tax with affiliates right now
+    affiliateBps: t.integer().notNull(), // the share last set (of the creator tax); counts only while open
+    affiliateOwner: t.hex(), // who opened the offer and gets the creator role back
+    affiliateEarned: t.bigint().notNull(), // part of creatorEarned that was booked to affiliates
     graduatedAt: t.bigint(), // null until the market cap first crosses the graduation mark
     lastTradeAt: t.bigint().notNull(),
   }),
@@ -87,7 +91,36 @@ export const balance = onchainTable(
   (table) => ({ coinIdx: index().on(table.coin), holderIdx: index().on(table.holder) }),
 );
 
-/** Payouts. kind: CREATOR | PLATFORM | DIVIDEND | BUYBACK (amount = quote spent, tokens = coins burned). */
+/** Who brought a trader to a coin (the trader's first buy through a link; never replaced). */
+export const referral = onchainTable(
+  'referral',
+  (t) => ({
+    id: t.text().primaryKey(), // coin-trader
+    coin: t.hex().notNull(),
+    trader: t.hex().notNull(),
+    affiliate: t.hex().notNull(),
+    timestamp: t.bigint().notNull(),
+  }),
+  (table) => ({ affiliateIdx: index().on(table.affiliate), coinIdx: index().on(table.coin) }),
+);
+
+/** Every trade that earned an affiliate something, in the coin's quote asset. */
+export const referralTrade = onchainTable(
+  'referral_trade',
+  (t) => ({
+    id: t.text().primaryKey(),
+    coin: t.hex().notNull(),
+    affiliate: t.hex().notNull(),
+    trader: t.hex().notNull(),
+    isBuy: t.boolean().notNull(),
+    amount: t.bigint().notNull(),
+    timestamp: t.bigint().notNull(),
+    txHash: t.hex().notNull(),
+  }),
+  (table) => ({ affiliateIdx: index().on(table.affiliate, table.timestamp), coinIdx: index().on(table.coin, table.timestamp) }),
+);
+
+/** Payouts. kind: CREATOR | AFFILIATE | PLATFORM | DIVIDEND | BUYBACK (amount = quote spent, tokens = coins burned). */
 export const claim = onchainTable(
   'claim',
   (t) => ({
@@ -168,5 +201,6 @@ export const stats = onchainTable('stats', (t) => ({
   holdersEarned: t.bigint().notNull(),
   burnEarned: t.bigint().notNull(),
   platformEarned: t.bigint().notNull(),
+  affiliateEarned: t.bigint().notNull(), // part of creatorEarned
   boostRevenue: t.bigint().notNull(), // native OKB, row "all"
 }));

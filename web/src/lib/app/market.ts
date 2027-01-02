@@ -103,6 +103,8 @@ export function okbRoute(coin: Hex, quote: string, hook: Hex): Hop[] {
   if (same(quote, NATIVE)) return [{ pool: coinPool(coin, NATIVE, hook), from: NATIVE, to: coin }];
   return [{ pool: BASE[0]!, from: WOKB, to: MX.usdc }, { pool: coinPool(coin, MX.usdc, hook), from: MX.usdc, to: coin }];
 }
+/** A CAISSON coin traded in the asset it is priced in: one hop through its own pool. */
+export const ownRoute = (coin: Hex, quote: Hex, hook: Hex): Hop[] => [{ pool: coinPool(coin, quote, hook), from: quote, to: coin }];
 /** A CAISSON coin's own locked pool. */
 function coinPool(coin: Hex, quote: Hex, hook: Hex): MarketPool {
   const [t0, t1] = low(coin) < low(quote) ? [coin, quote] : [quote, coin];
@@ -206,6 +208,11 @@ export type TradeArgs = {
   /** The CAISSON fee in basis points; 0.5% unless given. A CAISSON coin passes 0: it pays its own trade tax instead. */
   feeBps?: number;
   permit?: { permit: PermitSingle; signature: Hex };
+  /**
+   * Set when the affiliate contract calls the router for the trader: it has put the input into the router already,
+   * and everything that comes out must name the trader, because "whoever calls" would be that contract.
+   */
+  heldFor?: Hex;
 };
 
 export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; value: bigint } {
@@ -218,7 +225,8 @@ export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; val
   const feeBps = a.feeBps ?? FEE_BPS;
   let cur = (isBuy ? a.money : a.route[0]!.from) as Hex;
   let amount = a.amountIn;
-  let fromUser = !same(cur, NATIVE); // ERC-20 inputs are pulled from the wallet by the first hop, OKB is already in the router
+  const user = a.heldFor ?? TO_USER;
+  let fromUser = !same(cur, NATIVE) && !a.heldFor; // ERC-20 inputs are pulled from the wallet by the first hop, OKB is already in the router
   if (isBuy) {
     const fee = (a.amountIn * BigInt(feeBps)) / 10_000n;
     if (fee > 0n) {
@@ -233,7 +241,7 @@ export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; val
     const amt = i === 0 ? amount : ALL;
     const last = i === a.route.length - 1;
     const direct = last && isBuy; // the token goes straight to the buyer (one transfer, so a taxed token is taxed once)
-    const to = direct ? TO_USER : TO_ROUTER;
+    const to = direct ? user : TO_ROUTER;
     const min = direct ? a.minOut : 0n;
     if (h.pool.v === 2) push(C.v2, encodeAbiParameters(pv2, [to, amt, min, [h.from, h.to], fromUser, []]));
     else if (h.pool.v === 3) push(C.v3, encodeAbiParameters(pv3, [to, amt, min, encodePacked(["address", "uint24", "address"], [h.from, h.pool.fee, h.to]), fromUser, []]));
@@ -253,7 +261,7 @@ export function tradeCommands(a: TradeArgs): { commands: Hex; inputs: Hex[]; val
   if (!isBuy) {
     if (same(cur, WOKB) && same(a.money, NATIVE)) push(C.unwrap, encodeAbiParameters(pWrap, [TO_ROUTER, 0n]));
     if (feeBps > 0) push(C.payPortion, encodeAbiParameters(pTo, [a.money, a.feeTo, BigInt(feeBps)]));
-    push(C.sweep, encodeAbiParameters(pTo, [a.money, TO_USER, a.minOut]));
+    push(C.sweep, encodeAbiParameters(pTo, [a.money, user, a.minOut]));
   }
   return { commands: commands as Hex, inputs, value: isBuy && same(a.money, NATIVE) ? a.amountIn : 0n };
 }

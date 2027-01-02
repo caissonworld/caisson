@@ -8,10 +8,12 @@ import { NATIVE } from "@/lib/app/chain";
 import { assetLogo, assetOf, FAR_ASSETS, FAR_NETS, farApprovals, FarError, farOffer, farPage, farState, isCoin, MIN_USD, netOf, OFFER_MS, type FarAsset, type FarOffer, type FarTrip } from "@/lib/app/far";
 import { amount as fmtAmount, tokens as fmtTokens, units, usd } from "@/lib/app/format";
 import { useT, type TFn } from "@/lib/app/i18n";
+import { buildShared } from "@/lib/app/affiliate";
 import { buildTrade, NO_TAX, okbRoute, quoteRoute } from "@/lib/app/market";
 import { withSlippage } from "@/lib/app/swap";
 import type { Coin } from "@/lib/app/types";
 import { Ic } from "./icons";
+import { EarnerLine, useEarner } from "./Affiliate";
 import { GAS_RESERVE, trim } from "./Ticket";
 import { toast } from "./toast";
 import { Btn, Menu, Tip } from "./ui";
@@ -355,12 +357,15 @@ function Crossing({ c, trip, save }: { c: Coin; trip: FarTrip; save: (x: FarTrip
     return got < free ? got : free;
   }, [arrived, bal, trip.okb]);
   const { route, out, failed } = useBuys(c, spend);
+  const { earner, check } = useEarner(c);
   const minOut = out === null ? null : withSlippage(out, slip);
   const empty = arrived && bal !== null && spend === 0n;
 
   async function buy() {
-    if (minOut === null || spend === 0n) return;
-    const call = buildTrade({ side: "buy", route, money: NATIVE, amountIn: spend, minOut, feeTo: d.hook, feeBps: 0, deadline: BigInt(chainNow() + 1200) });
+    if (minOut === null || spend === 0n || !address) return;
+    const pays = await check(true);
+    const trade = { side: "buy", route, money: NATIVE, amountIn: spend, minOut, feeTo: d.hook, feeBps: 0, deadline: BigInt(chainNow() + 1200) } as const;
+    const call = pays ? buildShared({ ...trade, affiliate: d.affiliate!, coin: c.address, link: pays, trader: address }) : buildTrade(trade);
     const r = await tx.run(
       t("Buy {s}", { s: `$${c.symbol}` }),
       (cl) => cl.sendTransaction({ account: cl.account!, chain: xlayer, to: call.to, data: call.data, value: call.value }),
@@ -419,6 +424,7 @@ function Crossing({ c, trip, save }: { c: Coin; trip: FarTrip; save: (x: FarTrip
                 {[100, 300, 500].map((s) => <button key={s} type="button" className="a-pill a-mono" data-tone={slip === s ? "ink" : undefined} aria-pressed={slip === s} onClick={() => setSlip(s)}>{s / 100}%</button>)}
               </dd>
             </div>
+            {earner(true) ? <EarnerLine a={earner(true)!} /> : null}
           </dl>
           {failed ? <p className="a-hint" data-err>{t("This amount cannot be bought right now. In a coin's first 2 minutes one buy is limited to 1% of the supply.")}</p> : null}
           {empty ? <p className="a-hint" data-err>{t("Your wallet shows no OKB to spend on X Layer right now. If it was just delivered, wait a few seconds.")}</p> : null}

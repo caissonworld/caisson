@@ -20,7 +20,7 @@ export function getDeployment(): Deployment | null {
     if (existsSync(/*turbopackIgnore: true*/ file)) {
       const j = JSON.parse(readFileSync(/*turbopackIgnore: true*/ file, "utf8")) as Record<string, string>;
       const a = (k: string) => j[k] as Hex;
-      if (j.launcher && j.hook && j.boost && j.usdc) d = { network: NETWORK, launcher: a("launcher"), hook: a("hook"), boost: a("boost"), usdc: a("usdc"), poolManager: a("poolManager") };
+      if (j.launcher && j.hook && j.boost && j.usdc) d = { network: NETWORK, launcher: a("launcher"), hook: a("hook"), boost: a("boost"), usdc: a("usdc"), poolManager: a("poolManager"), affiliate: a("affiliate") ?? null };
     }
   } catch {
     d = null;

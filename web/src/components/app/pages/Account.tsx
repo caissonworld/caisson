@@ -3,12 +3,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Hex } from "viem";
 import { api, refresh, useApi, useNow } from "@/lib/app/api";
-import { hookAbi } from "@/lib/app/chain";
+import { affiliateAbi, hookAbi } from "@/lib/app/chain";
 import { ago, compact, dateTime, quoteAmount, quoteDecimals, quoteUsdOf, tokens, units, usd } from "@/lib/app/format";
 import { plural, useT } from "@/lib/app/i18n";
 import { cleanLinks, cleanText, profileMessage } from "@/lib/app/profile";
-import type { Claim, Coin, CreatorView, Portfolio as PortfolioData, Trade } from "@/lib/app/types";
-import { BoostModal } from "../Boost";
+import type { Claim, Coin, Portfolio as PortfolioData, Trade } from "@/lib/app/types";
 import { coinHref } from "../coin";
 import { CoinName } from "../Official";
 import { Ic } from "../icons";
@@ -16,7 +15,7 @@ import { toast } from "../toast";
 import { Addr, Avatar, Btn, Change, CountUp, Empty, Modal, QuoteLogo, Sk, Tabs } from "../ui";
 import { errorText, useTx, useWallet, xlayer } from "../wallet";
 
-function ConnectGate({ icon, title, points }: { icon: string; title: string; points: [string, string, string][] }) {
+export function ConnectGate({ icon, title, points }: { icon: string; title: string; points: [string, string, string][] }) {
   const t = useT();
   const { openModal } = useWallet();
   return (
@@ -35,18 +34,24 @@ function ConnectGate({ icon, title, points }: { icon: string; title: string; poi
   );
 }
 
-function ClaimBtn({ coin, fn, amount, label, kind = "dark" }: { coin: Coin; fn: "claimCreatorFees" | "claimDividends"; amount: bigint; label: string; kind?: "dark" | "lime" }) {
+export function ClaimBtn({ coin, fn, amount, label, kind = "dark", size = "s" }: { coin: Coin; fn: "claimCreatorFees" | "claimDividends"; amount: bigint; label: string; kind?: "dark" | "lime"; size?: "s" | "l" }) {
   const t = useT();
   const { d, pub } = useWallet();
   const tx = useTx();
   return (
     <Btn
       kind={kind}
-      size="s"
+      size={size}
       step={tx.step}
       disabled={amount === 0n}
       onClick={() =>
         void tx.run(`${label} · $${coin.symbol}`, async (cl) => {
+          // while the coin shares with affiliates, that contract pays the creator their part
+          if (fn === "claimCreatorFees" && coin.affiliateBps > 0) {
+            const call = { account: cl.account!, abi: affiliateAbi, address: d.affiliate!, functionName: "withdraw", args: [coin.address] } as const;
+            await pub.simulateContract(call);
+            return cl.writeContract({ ...call, chain: xlayer });
+          }
           await pub.simulateContract({ account: cl.account!, abi: hookAbi, address: d.hook, functionName: fn, args: [coin.address] });
           return cl.writeContract({ account: cl.account!, chain: xlayer, abi: hookAbi, address: d.hook, functionName: fn, args: [coin.address] });
         }, t("Paid to your wallet"))
@@ -58,7 +63,7 @@ function ClaimBtn({ coin, fn, amount, label, kind = "dark" }: { coin: Coin; fn: 
 }
 
 /** Links and description can be changed after launch: the creator signs the new values, nothing goes on chain. */
-function EditProfile({ coin, onClose }: { coin: Coin; onClose: () => void }) {
+export function EditProfile({ coin, onClose }: { coin: Coin; onClose: () => void }) {
   const t = useT();
   const w = useWallet();
   const [links, setLinks] = useState({ website: coin.links.website ?? "", x: coin.links.x ?? "", telegram: coin.links.telegram ?? "" });
@@ -106,7 +111,7 @@ function EditProfile({ coin, onClose }: { coin: Coin; onClose: () => void }) {
 }
 
 /** A 1200x630 card for sharing on X, drawn in the browser and saved as a PNG. */
-function ShareCard({ coin }: { coin: Coin }) {
+export function ShareCard({ coin }: { coin: Coin }) {
   const t = useT();
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -157,112 +162,6 @@ function ShareCard({ coin }: { coin: Coin }) {
         <Btn kind="dark" block icon="down" onClick={save}>{t("Save image")}</Btn>
         <Btn kind="soft" block icon="xlogo" href={`https://x.com/intent/post?text=${encodeURIComponent(`$${coin.symbol} is live on CAISSON (X Layer)`)}&url=${encodeURIComponent(url)}`}>{t("Post on X")}</Btn>
       </div>
-    </div>
-  );
-}
-
-export function Creators() {
-  const t = useT();
-  const { address } = useWallet();
-  const now = useNow(5);
-  const { data } = useApi<CreatorView>(address ? `/creator/${address}` : null, 8000);
-  const [edit, setEdit] = useState<Coin | null>(null);
-  const [share, setShare] = useState<Coin | null>(null);
-  const [boost, setBoost] = useState<Coin | null>(null);
-  // "Edit profile" on a coin page links here with ?edit=0x…: open that coin's form once.
-  useEffect(() => {
-    const want = new URLSearchParams(location.search).get("edit")?.toLowerCase();
-    const c = want ? data?.coins.find((x) => x.address.toLowerCase() === want) : undefined;
-    if (!c) return;
-    setEdit(c);
-    history.replaceState(null, "", location.pathname);
-  }, [data]);
-  return (
-    <div className="a-page">
-      <div className="a-pagehead">
-        <div>
-          <h1 className="a-h1">{t("Creator hub")}</h1>
-          <p className="a-sub">{t("Everything for the coins you launched: claim your trade tax, keep the profile fresh, and bring buyers in.")}</p>
-        </div>
-        <Btn kind="primary" href="/app/launch" icon="rocket">{t("Launch a coin")}</Btn>
-      </div>
-      {!address ? (
-        <ConnectGate
-          icon="user"
-          title={t("Connect the wallet you launched with")}
-          points={[
-            ["coins", t("Claim whenever you like"), t("Your share of the trade tax builds up in the asset your coin is priced in and is yours to claim at any time.")],
-            ["edit", t("Edit links and description"), t("Sign a message to update them. The name, ticker and terms stay fixed.")],
-            ["share", t("Share and boost"), t("Make a card for X in one click, or put your coin in a spotlight slot.")],
-          ]}
-        />
-      ) : !data ? (
-        <><Sk h={86} r={20} /><Sk h={280} r={20} /></>
-      ) : data.coins.length === 0 ? (
-        <Empty icon="rocket" title={t("You have not launched a coin yet")}>{t("Launching is free: you only pay gas.")}<Btn kind="primary" href="/app/launch" arrow>{t("Launch your first coin")}</Btn></Empty>
-      ) : (
-        <>
-          <dl className="a-statline">
-            <div><dt>{t("Earned, all time")}</dt><dd><CountUp value={data.earnedUsd} format={usd} /></dd><small>{t("creator tax")}</small></div>
-            <div><dt>{t("Ready to claim")}</dt><dd className="a-up"><CountUp value={data.unclaimedUsd} format={usd} /></dd><small>{t("across {n} coins", { n: data.coins.length })}</small></div>
-            <div><dt>{t("Holders")}</dt><dd>{compact(data.coins.reduce((s, c) => s + c.holders, 0))}</dd><small>{t("on all your coins")}</small></div>
-            <div><dt>{t("24h volume")}</dt><dd>{usd(data.coins.reduce((s, c) => s + c.volume24hUsd, 0))}</dd><small>{t("on all your coins")}</small></div>
-          </dl>
-          <div className="a-tablewrap">
-            <table className="a-table">
-              <thead><tr><th>{t("Coin")}</th><th>{t("Market cap")}</th><th>{t("24h")}</th><th>{t("24h volume")}</th><th>{t("Holders")}</th><th>{t("Earned")}</th><th>{t("To claim")}</th><th /></tr></thead>
-              <tbody>
-                {data.coins.map((c) => {
-                  const owed = c.unclaimed ? BigInt(c.unclaimed) : 0n;
-                  return (
-                    <tr key={c.address}>
-                      <td>
-                        <Link href={coinHref(c.address)} className="a-cellcoin">
-                          <Avatar src={c.image} size={38} />
-                          <span><CoinName c={c} /><small className="a-row" style={{ gap: 4 }}><QuoteLogo symbol={c.quoteSymbol} />${c.symbol} · {now ? ago(c.createdAt, now) : ""}</small></span>
-                        </Link>
-                      </td>
-                      <td>{usd(c.mcapUsd)}</td>
-                      <td><Change value={c.change24h} /></td>
-                      <td>{usd(c.volume24hUsd)}</td>
-                      <td>{compact(c.holders)}</td>
-                      <td>{quoteAmount(c.creatorEarned, c.quote)}</td>
-                      <td><b>{quoteAmount(owed, c.quote)}</b><div className="a-mute" style={{ fontSize: 11.5 }}>{usd(c.unclaimedUsd ?? 0)}</div></td>
-                      <td>
-                        <span className="a-row" style={{ justifyContent: "flex-end", gap: 6 }}>
-                          <ClaimBtn coin={c} fn="claimCreatorFees" amount={owed} label={t("Claim creator tax")} />
-                          <Btn kind="soft" size="s" icon="edit" title={t("Edit profile")} onClick={() => setEdit(c)}>{t("Edit")}</Btn>
-                          <Btn kind="soft" size="s" icon="share" title={t("Share card")} onClick={() => setShare(c)}>{t("Share")}</Btn>
-                          <Btn kind="soft" size="s" icon="bolt" title={t("Boost")} onClick={() => setBoost(c)}>{t("Boost")}</Btn>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="a-panel">
-            <div className="a-panel-head"><h2 className="a-h3">{t("Claims")}</h2></div>
-            <div className="a-panel-body">
-              {data.claims.length === 0 ? <p className="a-hint">{t("Nothing claimed yet.")}</p> : (
-                <div className="a-timeline">
-                  {data.claims.slice(0, 12).map((c) => (
-                    <div key={c.id} className="a-tl">
-                      <span className="a-pill" data-tone="up"><Ic n="check" />{t("Claimed")}</span>
-                      <b className="a-mono">{quoteAmount(c.amount, c.quote)}</b>
-                      <span className="a-row a-mute" style={{ fontSize: 12.5 }}>{dateTime(c.timestamp)}<Addr a={c.txHash} tx /></span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={t("Edit profile")} width={460}>{edit ? <EditProfile coin={edit} onClose={() => setEdit(null)} /> : null}</Modal>
-      <Modal open={!!share} onClose={() => setShare(null)} title={t("Share card")} width={560}>{share ? <ShareCard coin={share} /> : null}</Modal>
-      {boost ? <BoostModal open onClose={() => setBoost(null)} coin={boost} /> : null}
     </div>
   );
 }
@@ -363,7 +262,7 @@ export function Portfolio() {
                   {data.claims.map((c: Claim) => (
                     <tr key={c.id}>
                       <td className="a-mute">{dateTime(c.timestamp)}</td>
-                      <td className="a-txt">{c.kind === "DIVIDEND" ? t("Dividends") : c.kind === "CREATOR" ? t("Creator tax") : c.kind}</td>
+                      <td className="a-txt">{c.kind === "DIVIDEND" ? t("Dividends") : c.kind === "CREATOR" ? t("Creator tax") : c.kind === "AFFILIATE" ? t("Affiliate earnings") : c.kind}</td>
                       <td>{quoteAmount(c.amount, c.quote)}</td>
                       <td><Addr a={c.txHash} tx /></td>
                     </tr>

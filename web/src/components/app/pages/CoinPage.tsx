@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { Hex } from "viem";
 import { useApi, useNow } from "@/lib/app/api";
-import { erc20Abi, hookAbi } from "@/lib/app/chain";
+import { affiliateAbi, erc20Abi, hookAbi } from "@/lib/app/chain";
 import { ago, bps, clock, compact, dateTime, price, quoteAmount, quoteDecimals, quoteUsdOf, tokens, units, usd } from "@/lib/app/format";
 import { useT } from "@/lib/app/i18n";
 import type { Candle, CoinDetail, Holder, ScanResult, Stats, Trade } from "@/lib/app/types";
+import { ShareEarn } from "../Affiliate";
 import { BoostModal } from "../Boost";
 import { Chart, toBars, type Bar } from "../Chart";
-import { Chips } from "../coin";
+import { Chips, taxParts } from "../coin";
 import { Ic } from "../icons";
 import { OfficialTick, StandingNotice } from "../Official";
 import { ScanChecks } from "../ScanView";
@@ -23,10 +24,7 @@ export const TFS = [
 
 function TaxSplit({ c }: { c: CoinDetail["coin"] }) {
   const t = useT();
-  const platform = c.platformBps / 100;
-  const rest = 100 - platform;
-  const holders = (rest * c.holderBps) / 10000, burn = (rest * c.burnBps) / 10000;
-  const creator = rest - holders - burn;
+  const { creator, holders, burn, platform } = taxParts(c);
   const rows = [
     { k: "creator", label: t("Creator"), v: creator, color: "var(--a-ink)" },
     { k: "holders", label: t("Holders"), v: holders, color: "var(--a-lime)" },
@@ -46,6 +44,7 @@ function TaxSplit({ c }: { c: CoinDetail["coin"] }) {
             <div key={r.k}><i style={{ background: r.color }} /><span>{r.label}</span><b>{r.v.toFixed(r.v % 1 ? 1 : 0)}%</b></div>
           ))}
         </div>
+        {c.affiliateBps > 0 && creator > 0 ? <p className="a-hint">{t("The creator gives {p} of their part to whoever brought the trader.", { p: bps(c.affiliateBps) })}</p> : null}
       </div>
     </div>
   );
@@ -74,6 +73,12 @@ function Earnings({ detail, okbUsd }: { detail: CoinDetail; okbUsd: number }) {
   if (!c.dividend && !isCreator) return null;
   const claim = (fn: "claimDividends" | "claimCreatorFees", title: string) =>
     tx.run(title, async (cl) => {
+      // while the coin shares with affiliates, that contract pays the creator their part
+      if (fn === "claimCreatorFees" && c.affiliateBps > 0) {
+        const call = { account: cl.account!, abi: affiliateAbi, address: d.affiliate!, functionName: "withdraw", args: [c.address] } as const;
+        await pub.simulateContract(call);
+        return cl.writeContract({ ...call, chain: xlayer });
+      }
       await pub.simulateContract({ account: cl.account!, abi: hookAbi, address: d.hook, functionName: fn, args: [c.address] });
       return cl.writeContract({ account: cl.account!, chain: xlayer, abi: hookAbi, address: d.hook, functionName: fn, args: [c.address] });
     }, t("Paid to your wallet"));
@@ -201,6 +206,7 @@ function AboutTab({ detail, okbUsd }: { detail: CoinDetail; okbUsd: number }) {
         {row(t("Buys / sells"), `${c.buys} / ${c.sells}`)}
         {row(t("Tax paid so far"), quoteAmount(c.taxTotal, c.quote))}
         {row(t("Paid to creator"), quoteAmount(c.creatorEarned, c.quote))}
+        {c.affiliateEarned !== "0" ? row(t("Paid to affiliates"), quoteAmount(c.affiliateEarned, c.quote)) : null}
         {c.dividend ? row(t("Paid to holders"), quoteAmount(c.holdersEarned, c.quote)) : null}
         {c.burnBps > 0 ? row(t("Bought back and burned"), `${tokens(c.tokensBurned)} ${c.symbol}`) : null}
         {row(t("Creator's first buy"), c.firstBuy === "0" ? t("None") : quoteAmount(c.firstBuy, c.quote))}
@@ -321,6 +327,7 @@ export function CoinPage({ address }: { address: Hex }) {
               <Progress value={c.graduated ? 1 : c.progress / 100} tone="lime" />
             </div>
           </div>
+          <ShareEarn c={c} />
           <Earnings detail={detail} okbUsd={okbUsd} />
           <TaxSplit c={c} />
           <div className="a-panel">

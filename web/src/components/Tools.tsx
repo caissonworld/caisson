@@ -87,7 +87,7 @@ export function Tools() {
         <div className="win-bar">
           <img src="/assets/logos/caisson-mark.svg" alt="" /><b>CAISSON</b>
           <div className="win-nav" aria-hidden="true">
-            {["Board", "Explore", "Launch", "Trade", "Scan", "Creators", "Leaderboard", "Portfolio"].map((s) => (
+            {["Board", "Explore", "Launch", "Trade", "Scan", "Creator Center", "Leaderboard", "Portfolio"].map((s) => (
               <span key={s} data-k={s === "Leaderboard" ? "leader" : s.toLowerCase()}>{s}</span>
             ))}
           </div>

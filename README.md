@@ -24,7 +24,8 @@ out. From then on every buy and sell pays a small tax to the creator, in the ass
 
 The code behind [caisson.world](https://caisson.world) lives here: contracts, indexer, server, keeper and web app.
 
-**Contents:** [Launching](#launching) · [Pairs](#pairs) · [Where the tax goes](#where-the-tax-goes) · [The app](#the-app) ·
+**Contents:** [Launching](#launching) · [Pairs](#pairs) · [Where the tax goes](#where-the-tax-goes) ·
+[Affiliates](#affiliates) · [Other networks](#paying-from-another-network) · [The app](#the-app) ·
 [Contracts](#contracts-x-layer-mainnet) · [Code map](#code-map) · [Run it locally](#run-it-locally) · [Tests](#tests) · [Security](#security)
 
 ## Launching
@@ -109,6 +110,23 @@ CAISSON's own share is 0% for coins launched before 2 January 2027 (00:16:50 UTC
 The contract caps it at 20% of the tax, makes any increase wait 48 hours in public, and never applies a new share to a
 coin that already launched. The [live terms](https://caisson.world/app/terms) show the share right now and its history.
 
+## Affiliates
+
+A creator can let other people bring buyers and pay them for it, out of the creator's own tax.
+
+1. In the Creator Center the creator opens the affiliate for a coin and sets a share between 10% and 50%. Coins that
+   launched earlier can open one too.
+2. Anyone who connects a wallet can copy their own link to that coin.
+3. Whoever buys through the link is tied to the person who shared it, for that coin. From then on every buy and sell they
+   make on caisson.world pays that person the share.
+
+An example: a coin launched today with a 3% tax, a 20% share and a $100 trade. CAISSON keeps its 15% of the tax ($0.45), the person who
+shared the link gets $0.51 and the creator $2.04. The trader pays the same $3 as without a link. CAISSON takes nothing from
+the affiliate's part. Trades made in other apps pay the creator in full.
+
+The creator can change the share or close the affiliate at any time. What was already earned stays claimable.
+How it works inside: [Architecture](docs/architecture.md#affiliates).
+
 ## Paying from another network
 
 A buyer does not need OKB first. On the page of any coin launched here they can pay with:
@@ -131,7 +149,9 @@ before anything is signed. How an offer is checked: [Architecture](docs/architec
 | **Board** | What is moving now: trending, new, top and dividend coins, live trades and the Spotlight row |
 | **Trade** | Every token with a Uniswap v2, v3 or v4 pool on X Layer, with charts and a swap ticket. Coins launched here have no extra fee; other tokens cost 0.5% |
 | **Scan** | Reads a token's contract and pool from the chain, and says "unknown" when something cannot be proven |
-| **Creators** | Claim tax, follow your coins, edit links and description with a signature |
+| **Creator Center** | All of a creator's coins in one place: claim tax, open or close the affiliate, edit links and description, share, boost |
+| **Affiliate** | Coins that share their tax, your links and what they earned |
+| **Leaderboard** | The top creators, traders and affiliates of the last 24 hours, 7 days or 30 days |
 | **Portfolio** | What a wallet holds and what it can claim |
 | **Boost** | A Spotlight place for 1, 6 or 24 hours (0.1, 0.4 or 1 OKB). Three places, then a queue |
 | **Terms** | The launch terms as the contracts state them right now, with their history |
@@ -147,6 +167,7 @@ Chain ID 196.
 | `CaissonLauncher` | [`0x722962a27dE3292f89255bAdCd77D7B12EDce882`](https://www.oklink.com/xlayer/address/0x722962a27dE3292f89255bAdCd77D7B12EDce882) |
 | `CaissonHook` | [`0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC`](https://www.oklink.com/xlayer/address/0x6dA5d5284D61e8e417Dc323a6aDc78E3337BE0cC) |
 | `CaissonBoost` | [`0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175`](https://www.oklink.com/xlayer/address/0x8B1DEdf9B90d8a28b8A7F5BE9feDA0D2C6aeb175) |
+| `CaissonAffiliate` | [`0xBdb080D5f487ef6E3891539249A70C3C911CfF22`](https://www.oklink.com/xlayer/address/0xBdb080D5f487ef6E3891539249A70C3C911CfF22) |
 | `CaissonTokenDeployer` | [`0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889`](https://www.oklink.com/xlayer/address/0x26A0e207FAD15A2f89487CEEDaB91a7953bD0889) |
 | Uniswap v4 `PoolManager` | [`0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`](https://www.oklink.com/xlayer/address/0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32) |
 
@@ -167,7 +188,7 @@ How each contract works is described in [contracts/README.md](contracts/README.m
 
 | Folder | Contents |
 | --- | --- |
-| [`contracts/`](contracts) | Launcher, Uniswap v4 hook, coins and Boost in Solidity, with their Foundry tests |
+| [`contracts/`](contracts) | Launcher, Uniswap v4 hook, coins, Boost and affiliate in Solidity, with their Foundry tests |
 | [`indexer/`](indexer) | Follows the contracts with Ponder and serves the read API |
 | [`server/`](server) | Images and metadata, Scan, market data for all X Layer pools, the keeper |
 | [`shared/`](shared) | ABIs, addresses, stock and meme pairs, and signing messages used by the services |
@@ -209,6 +230,7 @@ cd contracts && forge test --no-match-path "test/fork/*"    # unit, fuzz and inv
 npm run typecheck                                           # server and indexer
 npm --prefix web run build                                  # web app, types included
 npx tsx scripts/stock-zap-test.ts                           # buy and sell every stock and meme pair with OKB (needs the fork)
+npx tsx scripts/affiliate-test.mts                          # the affiliate on every kind of pair (needs the fork, the seed and the indexer)
 npx tsx scripts/far-test.ts check                           # paying from another network: altered offers must be refused
 ```
 

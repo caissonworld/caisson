@@ -18,7 +18,7 @@ const art = (n: string) => JSON.parse(readFileSync(join(root, 'contracts', 'out'
 let bad = 0;
 const line = (ok: boolean, what: string, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `  ${more}` : ''}`); };
 
-for (const [key, n] of [['launcher', 'CaissonLauncher'], ['tokenDeployer', 'CaissonTokenDeployer'], ['hook', 'CaissonHook'], ['boost', 'CaissonBoost']] as const) {
+for (const [key, n] of [['launcher', 'CaissonLauncher'], ['tokenDeployer', 'CaissonTokenDeployer'], ['hook', 'CaissonHook'], ['boost', 'CaissonBoost'], ...(d.affiliate ? [['affiliate', 'CaissonAffiliate'] as const] : [])] as const) {
   const a = art(n);
   const x = Buffer.from(((await pub.getCode({ address: d[key] })) ?? '0x').slice(2), 'hex');
   const y = Buffer.from(a.deployedBytecode.object.slice(2), 'hex');

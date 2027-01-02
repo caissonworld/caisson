@@ -3,7 +3,7 @@ import { and, asc, count, decodeCheckpoint, desc, eq, gt, gte, ilike, inArray, i
 import { db, publicClients } from 'ponder:api';
 import schema from 'ponder:schema';
 import { parseAbi } from 'viem';
-import { caissonBoostAbi, caissonDividendTokenAbi, caissonHookAbi } from '../../../shared/abi';
+import { caissonAffiliateAbi, caissonBoostAbi, caissonDividendTokenAbi, caissonHookAbi } from '../../../shared/abi';
 import { BURN, getDeployment, NATIVE, networkName, XLAYER } from '../../../shared/deployments';
 import { MEME_QUOTES, STOCK_QUOTES, TOKEN_QUOTES, graduateAt, memeOkb, memePriceRead, quoteDecimals, quoteKind, quoteName, quoteSymbol, stockUsdFromSqrt } from '../../../shared/quotes';
 
@@ -26,7 +26,7 @@ const SUPPLY = 1_000_000_000n * E18;
 const USDC = d.usdc.toLowerCase() as Hex;
 const POOL_MANAGER = d.poolManager.toLowerCase() as Hex;
 /** Contracts that hold coins but are nobody's to sell; not counted as holders. */
-const CONTRACTS = [POOL_MANAGER, BURN.toLowerCase(), d.launcher.toLowerCase(), d.hook.toLowerCase()] as Hex[];
+const CONTRACTS = [POOL_MANAGER, BURN.toLowerCase(), d.launcher.toLowerCase(), d.hook.toLowerCase(), ...(d.affiliate ? [d.affiliate.toLowerCase()] : [])] as Hex[];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
 type Hex = `0x${string}`;
@@ -227,8 +227,11 @@ async function decorate(rows: Coin[]) {
     const mcap = mcapOf(t.priceE18);
     const mark = graduateAt(t.quote) ?? 0n;
     const volume24h = mine.reduce((s, x) => s + x.quoteAmount, 0n);
+    const creatorEarned = t.creatorEarned - t.affiliateEarned;
     return {
       ...t,
+      creatorEarned, // what stays with the creator
+      affiliateBps: t.affiliateOpen ? t.affiliateBps : 0,
       quoteSymbol: quoteSymbol(t.quote),
       quoteName: quoteName(t.quote),
       quoteKind: quoteKind(t.quote),
@@ -244,7 +247,7 @@ async function decorate(rows: Coin[]) {
       priceUsd: usdOf(t.priceE18, t.quote, okb) / 1e18,
       volumeUsd: usdOf(t.volume, t.quote, okb),
       volume24hUsd: usdOf(volume24h, t.quote, okb),
-      creatorEarnedUsd: usdOf(t.creatorEarned, t.quote, okb),
+      creatorEarnedUsd: usdOf(creatorEarned, t.quote, okb),
       graduated: t.graduatedAt !== null,
       progress: mark > 0n ? Math.min(100, Number((mcap * 10_000n) / mark) / 100) : 0,
       boostedUntil: boosted.get(t.address) ?? null,
@@ -262,7 +265,7 @@ function usdFactorSql(col: PgColumn, okb: number) {
 // ------------------------------------------------------------------ coins
 
 /**
- * GET /coins?sort=new|trending|mcap|volume|ath&filter=all|early|graduated|dividend|boosted&quote=okb|usdc|stock|meme
+ * GET /coins?sort=new|trending|mcap|volume|ath&filter=all|early|graduated|dividend|boosted|affiliate&quote=okb|usdc|stock|meme
  *           &creator=0x…&q=…&limit=50&offset=0
  * trending = USD volume of the last 24 h. q: part of the name or ticker, or a coin's exact address.
  */
@@ -284,6 +287,7 @@ app.get('/coins', async (c) => {
     filter === 'graduated' ? isNotNull(t.graduatedAt) : undefined,
     filter === 'early' ? isNull(t.graduatedAt) : undefined,
     filter === 'dividend' ? eq(t.dividend, true) : undefined,
+    filter === 'affiliate' ? eq(t.affiliateOpen, true) : undefined,
     filter === 'boosted' ? (boosted.length ? inArray(t.address, boosted) : sql`false`) : undefined,
     !q ? undefined : ADDRESS_RE.test(q) ? eq(t.address, q.toLowerCase() as Hex) : or(ilike(t.name, like), ilike(t.symbol, like)),
   );
@@ -313,12 +317,20 @@ app.get('/coins', async (c) => {
   return c.json(json(await decorate(rows)));
 });
 
-const hookReads = (token: Hex) =>
-  [
-    { abi: caissonHookAbi, address: d.hook, functionName: 'creatorFees', args: [token] },
+/** What the creator can claim now. While a coin shares with affiliates, the affiliate contract keeps the count. */
+const creatorRead = (x: { address: Hex; affiliateOpen: boolean }) =>
+  x.affiliateOpen && d.affiliate
+    ? ({ abi: caissonAffiliateAbi, address: d.affiliate, functionName: 'ownerBalance', args: [x.address] } as const)
+    : ({ abi: caissonHookAbi, address: d.hook, functionName: 'creatorFees', args: [x.address] } as const);
+
+const hookReads = (row: Coin) => {
+  const token = row.address;
+  return [
+    creatorRead(row),
     { abi: caissonHookAbi, address: d.hook, functionName: 'holderReserve', args: [token] },
     { abi: caissonHookAbi, address: d.hook, functionName: 'burnReserve', args: [token] },
   ] as const;
+};
 
 /** GET /coins/:address -> coin (decorated) + unclaimed balances read from the chain + boost schedule. */
 app.get('/coins/:address', async (c) => {
@@ -327,7 +339,7 @@ app.get('/coins/:address', async (c) => {
   const [row] = await db.select().from(schema.coin).where(eq(schema.coin.address, address)).limit(1);
   if (!row) return c.json({ error: 'not found' }, 404);
   const [coin] = await decorate([row]);
-  const reads = await client.multicall({ contracts: hookReads(address), multicallAddress: XLAYER.multicall3, allowFailure: true });
+  const reads = await client.multicall({ contracts: hookReads(row), multicallAddress: XLAYER.multicall3, allowFailure: true });
   const val = (i: number) => (reads[i]?.status === 'success' ? (reads[i]!.result as bigint) : null);
   const boosts = await db.select().from(schema.boost).where(eq(schema.boost.coin, address)).orderBy(desc(schema.boost.start)).limit(20);
   return c.json(
@@ -478,7 +490,7 @@ app.get('/stats', async (c) => {
   const rows = await db.select().from(schema.stats);
   const all = rows.find((r) => r.id === 'all');
   const perQuote = rows.filter((r) => r.id !== 'all');
-  const usd = (f: 'volume' | 'creatorEarned' | 'holdersEarned' | 'burnEarned' | 'platformEarned' | 'taxTotal') =>
+  const usd = (f: 'volume' | 'creatorEarned' | 'holdersEarned' | 'burnEarned' | 'platformEarned' | 'affiliateEarned' | 'taxTotal') =>
     perQuote.reduce((s, r) => s + usdOf(r[f], r.id, okb), 0);
   const tr = schema.trade;
   const co = schema.coin;
@@ -516,7 +528,8 @@ app.get('/stats', async (c) => {
       holderPositions: paid?.n ?? 0,
       volumeUsd: usd('volume'),
       taxUsd: usd('taxTotal'),
-      creatorEarnedUsd: usd('creatorEarned'),
+      creatorEarnedUsd: usd('creatorEarned') - usd('affiliateEarned'),
+      affiliateEarnedUsd: usd('affiliateEarned'),
       holdersEarnedUsd: usd('holdersEarned'),
       burnEarnedUsd: usd('burnEarned'),
       platformEarnedUsd: usd('platformEarned'),
@@ -550,7 +563,7 @@ app.get('/terms', async (c) => {
         .map((s) => ({ ...s, quote: s.id, symbol: quoteSymbol(s.id), name: quoteName(s.id), kind: quoteKind(s.id), decimals: quoteDecimals(s.id), usd: quoteUsd(s.id, okb) })),
       limits: { maxPlatformBps: 2_000, increaseDelaySeconds: 172_800, taxBps: [100, 200, 300, 400, 500], snipeWindowSeconds: 120, snipeMaxShare: 1 },
       history,
-      contracts: { launcher: d.launcher, hook: d.hook, boost: d.boost, poolManager: d.poolManager },
+      contracts: { launcher: d.launcher, hook: d.hook, boost: d.boost, poolManager: d.poolManager, affiliate: d.affiliate ?? null },
     }),
   );
 });
@@ -582,56 +595,95 @@ app.get('/boosts', async (c) => {
   );
 });
 
+/** One wallet on a board: what it is ranked by (USD), how many trades, and its coins with the biggest first. */
+type Standing = { address: string; usd: number; trades: number; coins: Map<string, number> };
+type Boards = Record<'creators' | 'traders' | 'affiliates', Standing[]>;
+
+/** Everybody's standing between two moments, sorted. Creators by tax kept, traders by volume, affiliates by link earnings. */
+async function standings(from: bigint, to: bigint, okb: number): Promise<Boards> {
+  const tr = schema.trade, co = schema.coin, rt = schema.referralTrade;
+  const inTr = and(gt(tr.timestamp, from), lte(tr.timestamp, to)), inRt = and(gt(rt.timestamp, from), lte(rt.timestamp, to));
+  const [trades, taxes, shares] = await Promise.all([
+    db.select({ who: tr.trader, coin: tr.coin, amount: total(tr.quoteAmount), n: count() }).from(tr).where(and(inTr, eq(tr.firstBuy, false))).groupBy(tr.trader, tr.coin),
+    db.select({ coin: tr.coin, tax: total(tr.tax) }).from(tr).where(inTr).groupBy(tr.coin),
+    db.select({ who: rt.affiliate, coin: rt.coin, amount: total(rt.amount), n: count() }).from(rt).where(inRt).groupBy(rt.affiliate, rt.coin),
+  ]);
+  const ids = [...new Set([...trades, ...taxes, ...shares].map((x) => x.coin))];
+  const by = new Map((ids.length ? await db.select().from(co).where(inArray(co.address, ids)) : []).map((x) => [x.address, x]));
+  const board = (rows: { who: string; coin: Hex; amount: bigint; n: number }[]) => {
+    const m = new Map<string, Standing>();
+    for (const r of rows) {
+      const x = by.get(r.coin);
+      const usd = x ? usdOf(r.amount, x.quote, okb) : 0;
+      if (usd <= 0) continue;
+      const e = m.get(r.who) ?? { address: r.who, usd: 0, trades: 0, coins: new Map<string, number>() };
+      e.usd += usd;
+      e.trades += r.n;
+      e.coins.set(r.coin, (e.coins.get(r.coin) ?? 0) + usd);
+      m.set(r.who, e);
+    }
+    return [...m.values()].sort((a, b) => b.usd - a.usd || (a.address < b.address ? -1 : 1));
+  };
+  // Creator part of each coin's tax in the window: the coin's own split (platform off the top, holders and burn
+  // next) minus what affiliates got of it; per-trade rounding is ignored here.
+  const given = new Map<string, bigint>();
+  for (const x of shares) given.set(x.coin, (given.get(x.coin) ?? 0n) + x.amount);
+  const kept = taxes.flatMap((p) => {
+    const x = by.get(p.coin);
+    if (!x) return [];
+    const part = Number(p.tax) * (1 - x.platformBps / 10_000) * (1 - (x.holderBps + x.burnBps) / 10_000) - Number(given.get(p.coin) ?? 0n);
+    return [{ who: x.creator, coin: p.coin, amount: BigInt(Math.max(0, Math.floor(part))), n: 0 }];
+  });
+  return { creators: board(kept), traders: board(trades), affiliates: board(shares) };
+}
+
+/** Both windows of one leaderboard, shared by everyone who looks within 10 seconds. */
+const boardCache = new Map<number, { at: number; data: Promise<unknown> }>();
+async function leaderboard(days: number) {
+  const [now, okb] = await Promise.all([chainNow(), okbUsd()]);
+  const since = now - BigInt(days) * DAY;
+  const [cur, prev] = [await standings(since, now, okb), await standings(since - BigInt(days) * DAY, since, okb)];
+  const rt = schema.referralTrade;
+  const brought = new Map(
+    (await db.select({ who: rt.affiliate, n: sql<number>`count(distinct ${rt.trader})::int` }).from(rt).where(and(gt(rt.timestamp, since), lte(rt.timestamp, now))).groupBy(rt.affiliate)).map((x) => [x.who as string, x.n]),
+  );
+  const shown = { creators: cur.creators.slice(0, 100), traders: cur.traders.slice(0, 100), affiliates: cur.affiliates.slice(0, 100) };
+  const top = (s: Standing) => [...s.coins].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([coin]) => coin as Hex);
+  const ids = [...new Set(Object.values(shown).flat().flatMap(top))];
+  const co = schema.coin;
+  const info = new Map((ids.length ? await db.select({ address: co.address, name: co.name, symbol: co.symbol, metadataUri: co.metadataUri }).from(co).where(inArray(co.address, ids)) : []).map((x) => [x.address, x]));
+  /** Places won (+) or lost (-) since the window before; null = was not on that board. */
+  const rows = (k: keyof Boards) => {
+    const was = new Map(prev[k].map((x, i) => [x.address, i]));
+    return shown[k].map((x, i) => ({
+      address: x.address, usd: x.usd, trades: x.trades, coins: x.coins.size,
+      move: was.has(x.address) ? was.get(x.address)! - i : null,
+      top: top(x).flatMap((coin) => (info.has(coin) ? [{ coin, coinInfo: info.get(coin)! }] : [])),
+    }));
+  };
+  const sum = (k: keyof Boards) => ({ people: cur[k].length, usd: cur[k].reduce((s, x) => s + x.usd, 0), before: prev[k].length });
+  return {
+    since,
+    creators: rows('creators').map((x) => ({ ...x, earnedUsd: x.usd })),
+    traders: rows('traders').map((x) => ({ ...x, volumeUsd: x.usd })),
+    affiliates: rows('affiliates').map((x) => ({ ...x, earnedUsd: x.usd, traders: brought.get(x.address) ?? 0 })),
+    totals: { creators: sum('creators'), traders: sum('traders'), affiliates: sum('affiliates') },
+  };
+}
+
 /**
- * GET /leaderboard?days=7 -> creators by creator tax earned and traders by volume, both in USD, over the window.
- * Points/ranks only; no prizes are promised.
+ * GET /leaderboard?days=7 -> creators by creator tax kept, traders by volume and affiliates by what their links
+ * earned, all in USD, with the places won or lost since the window before. Ranks only; no prizes are promised.
  */
 app.get('/leaderboard', async (c) => {
-  const days = BigInt(clampInt(c.req.query('days'), 7, 1, 90));
-  const [now, okb] = await Promise.all([chainNow(), okbUsd()]);
-  const since = now - days * DAY;
-  const tr = schema.trade;
-  const co = schema.coin;
-  const traders = await db
-    .select({ trader: tr.trader, quote: co.quote, volume: total(tr.quoteAmount), trades: count() })
-    .from(tr)
-    .innerJoin(co, eq(co.address, tr.coin))
-    .where(and(gt(tr.timestamp, since), eq(tr.firstBuy, false)))
-    .groupBy(tr.trader, co.quote);
-  const tMap = new Map<string, { address: string; volumeUsd: number; trades: number }>();
-  for (const r of traders) {
-    const e = tMap.get(r.trader) ?? { address: r.trader, volumeUsd: 0, trades: 0 };
-    e.volumeUsd += usdOf(r.volume, r.quote, okb);
-    e.trades += r.trades;
-    tMap.set(r.trader, e);
+  const days = clampInt(c.req.query('days'), 7, 1, 90);
+  let hit = boardCache.get(days);
+  if (!hit || Date.now() - hit.at > 10_000) {
+    hit = { at: Date.now(), data: leaderboard(days) };
+    hit.data.catch(() => boardCache.delete(days));
+    boardCache.set(days, hit);
   }
-  // Creator part of each coin's tax in the window: the coin's own split (platform off the top, holders and burn
-  // next); per-trade rounding is ignored here.
-  const perCoin = await db
-    .select({ coin: tr.coin, tax: total(tr.tax) })
-    .from(tr)
-    .where(gt(tr.timestamp, since))
-    .groupBy(tr.coin);
-  const coins = perCoin.length ? await db.select().from(co).where(inArray(co.address, perCoin.map((p) => p.coin))) : [];
-  const byCoin = new Map(coins.map((x) => [x.address, x]));
-  const cMap = new Map<string, { address: string; earnedUsd: number; coins: number }>();
-  for (const p of perCoin) {
-    const x = byCoin.get(p.coin);
-    if (!x) continue;
-    const rest = Number(p.tax) * (1 - x.platformBps / 10_000);
-    const creatorPart = rest * (1 - (x.holderBps + x.burnBps) / 10_000);
-    const e = cMap.get(x.creator) ?? { address: x.creator, earnedUsd: 0, coins: 0 };
-    e.earnedUsd += usdOf(BigInt(Math.floor(creatorPart)), x.quote, okb);
-    e.coins += 1;
-    cMap.set(x.creator, e);
-  }
-  return c.json(
-    json({
-      since,
-      traders: [...tMap.values()].sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, 100),
-      creators: [...cMap.values()].sort((a, b) => b.earnedUsd - a.earnedUsd).slice(0, 100),
-    }),
-  );
+  return c.json(json(await hit.data));
 });
 
 // ------------------------------------------------------------------ wallets
@@ -698,7 +750,7 @@ app.get('/creator/:wallet', async (c) => {
   const mine = await decorate(await db.select().from(schema.coin).where(eq(schema.coin.creator, wallet)).orderBy(desc(schema.coin.createdAt)));
   const reads = mine.length
     ? await client.multicall({
-        contracts: mine.map((x) => ({ abi: caissonHookAbi, address: d.hook, functionName: 'creatorFees', args: [x.address] }) as const),
+        contracts: mine.map(creatorRead),
         multicallAddress: XLAYER.multicall3,
         allowFailure: true,
       })
@@ -719,6 +771,60 @@ app.get('/creator/:wallet', async (c) => {
       coins,
       earnedUsd: coins.reduce((s, x) => s + x.creatorEarnedUsd, 0),
       unclaimedUsd: coins.reduce((s, x) => s + (x.unclaimedUsd ?? 0), 0),
+      claims,
+    }),
+  );
+});
+
+/**
+ * GET /affiliate/:wallet -> what the wallet earned by bringing traders: per coin (earned, still to claim, traders,
+ * trades), the last 50 trades that paid it, and its payouts.
+ */
+app.get('/affiliate/:wallet', async (c) => {
+  const wallet = addr(c.req.param('wallet'));
+  if (!wallet) return c.json({ error: 'bad address' }, 400);
+  const okb = await okbUsd();
+  const rt = schema.referralTrade;
+  const rf = schema.referral;
+  const [earned, brought, trades, claims] = await Promise.all([
+    db.select({ coin: rt.coin, earned: total(rt.amount), trades: count() }).from(rt).where(eq(rt.affiliate, wallet)).groupBy(rt.coin),
+    db.select({ coin: rf.coin, traders: count() }).from(rf).where(eq(rf.affiliate, wallet)).groupBy(rf.coin),
+    db.select().from(rt).where(eq(rt.affiliate, wallet)).orderBy(desc(rt.timestamp), desc(rt.id)).limit(50),
+    db.select().from(schema.claim).where(and(eq(schema.claim.who, wallet), eq(schema.claim.kind, 'AFFILIATE'))).orderBy(desc(schema.claim.timestamp)).limit(50),
+  ]);
+  const ids = [...new Set([...earned, ...brought].map((x) => x.coin))];
+  const coins = ids.length ? await decorate(await db.select().from(schema.coin).where(inArray(schema.coin.address, ids))) : [];
+  const reads = coins.length && d.affiliate
+    ? await client.multicall({
+        contracts: coins.map((x) => ({ abi: caissonAffiliateAbi, address: d.affiliate!, functionName: 'earned', args: [x.address, wallet] }) as const),
+        multicallAddress: XLAYER.multicall3,
+        allowFailure: true,
+      })
+    : [];
+  const rows = coins
+    .map((x, i) => {
+      const e = earned.find((r) => r.coin === x.address);
+      const unclaimed = reads[i]?.status === 'success' ? (reads[i]!.result as bigint) : null;
+      const all = e?.earned ?? 0n;
+      return {
+        coin: x,
+        earned: all,
+        earnedUsd: usdOf(all, x.quote, okb),
+        unclaimed,
+        unclaimedUsd: unclaimed === null ? null : usdOf(unclaimed, x.quote, okb),
+        trades: e?.trades ?? 0,
+        traders: brought.find((r) => r.coin === x.address)?.traders ?? 0,
+      };
+    })
+    .sort((a, b) => b.earnedUsd - a.earnedUsd);
+  return c.json(
+    json({
+      okbUsd: okb,
+      earnedUsd: rows.reduce((s, r) => s + r.earnedUsd, 0),
+      unclaimedUsd: rows.reduce((s, r) => s + (r.unclaimedUsd ?? 0), 0),
+      traders: rows.reduce((s, r) => s + r.traders, 0),
+      rows,
+      trades,
       claims,
     }),
   );

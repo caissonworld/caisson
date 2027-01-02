@@ -13,6 +13,12 @@ import { GoldCheck } from "../GoldCheck";
 import { Avatar, Change, Flash, Jazz, Progress, QuoteLogo, Sk, Spark } from "./ui";
 
 export const coinHref = (address: string) => `/app/coin/${address.toLowerCase()}`;
+/** Who gets the trade tax, in percent of the tax. Fixed at launch. */
+export function taxParts(c: Pick<Coin, "platformBps" | "holderBps" | "burnBps">) {
+  const platform = c.platformBps / 100, rest = 100 - platform;
+  const holders = (rest * c.holderBps) / 10000, burn = (rest * c.burnBps) / 10000;
+  return { creator: rest - holders - burn, holders, burn, platform };
+}
 export const isBoosted = (c: Coin, now: number) => !!c.boostedUntil && Number(c.boostedUntil) > now;
 
 /** The small facts that set one coin apart from another: type, sniper rule, boost, graduation. */

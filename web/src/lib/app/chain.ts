@@ -26,6 +26,8 @@ export type Deployment = {
   boost: Hex;
   usdc: Hex;
   poolManager: Hex;
+  /** CaissonAffiliate. Null until it is deployed: then nothing about affiliates is shown. */
+  affiliate: Hex | null;
 };
 
 export const launcherAbi = parseAbi([
@@ -37,6 +39,7 @@ export const launcherAbi = parseAbi([
   "function currentPlatformShare() view returns (uint16)",
   "function launchesPaused() view returns (bool)",
   "function creatorOf(address token) view returns (address)",
+  "function setCreator(address token, address next)",
   "function keeper() view returns (address)",
   "event Launched(address indexed token, address indexed creator, bytes32 indexed poolId, address quote, string name, string symbol, string metadataURI, uint256 startMarketCap, uint256 firstBuy)",
   "error Paused()",
@@ -61,6 +64,25 @@ export const hookAbi = parseAbi([
   "error SnipeLimit(uint256 bought, uint256 max)",
   "error OnlyCreator()",
   "error NotDividendCoin()",
+]);
+
+export const affiliateAbi = parseAbi([
+  "function offers(address coin) view returns (address owner, uint16 bps, address quote, uint256 pot, uint256 owed)",
+  "function earned(address coin, address affiliate) view returns (uint256)",
+  "function broughtBy(address coin, address trader) view returns (address)",
+  "function isOpen(address coin) view returns (bool)",
+  "function ownerBalance(address coin) view returns (uint256)",
+  "function open(address coin, uint16 bps)",
+  "function setShare(address coin, uint16 bps)",
+  "function withdraw(address coin) returns (uint256)",
+  "function close(address coin) returns (uint256)",
+  "function claim(address[] coins)",
+  "function trade(address coin, address affiliate, address pay, uint256 amount, bytes commands, bytes[] inputs, uint256 deadline) payable",
+  "error BadShare(uint16 bps)",
+  "error OnlyCreator()",
+  "error NotOpen()",
+  "error BadValue()",
+  "error PayFailed()",
 ]);
 
 export const erc20Abi = parseAbi([

@@ -1,7 +1,7 @@
 import { createConfig, factory } from 'ponder';
 import { getAbiItem } from 'viem';
-import { caissonBoostAbi, caissonHookAbi, caissonLauncherAbi, caissonTokenAbi } from '../shared/abi';
-import { getDeployment, networkName, rpcsFor } from '../shared/deployments';
+import { caissonAffiliateAbi, caissonBoostAbi, caissonHookAbi, caissonLauncherAbi, caissonTokenAbi } from '../shared/abi';
+import { BURN, getDeployment, networkName, rpcsFor } from '../shared/deployments';
 
 // CAISSON_NETWORK=fork (default: local anvil fork of X Layer) | xlayer (mainnet, once deployed).
 // CAISSON_RPC overrides the RPCs (comma-separated). Without it, mainnet runs on several free public ones.
@@ -22,6 +22,8 @@ export default createConfig({
     CaissonLauncher: { chain: 'xlayer', abi: caissonLauncherAbi, address: d.launcher, startBlock: d.startBlock },
     CaissonHook: { chain: 'xlayer', abi: caissonHookAbi, address: d.hook, startBlock: d.startBlock },
     CaissonBoost: { chain: 'xlayer', abi: caissonBoostAbi, address: d.boost, startBlock: d.startBlock },
+    // Not deployed yet on this network: listen to the burn address, which never emits these events.
+    CaissonAffiliate: { chain: 'xlayer', abi: caissonAffiliateAbi, address: d.affiliate ?? BURN, startBlock: Number(d.affiliateBlock ?? d.startBlock) },
     // Every coin (standard and dividend share the ERC-20 Transfer event), for balances, holders and portfolios.
     CaissonCoin: {
       chain: 'xlayer',

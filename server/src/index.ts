@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createPublicClient, isAddress, type Hex, type PublicClient } from 'viem';
-import { caissonLauncherAbi } from '../../shared/abi';
+import { caissonAffiliateAbi, caissonLauncherAbi } from '../../shared/abi';
 import { getDeployment, networkName, rpcsFor } from '../../shared/deployments';
 import { cleanLinks, cleanText, MAX_DESCRIPTION, PROFILE_MAX_AGE_SECONDS, profileMessage, type Profile } from '../../shared/profile';
 import { adminRoutes } from './admin-routes';
@@ -191,6 +191,10 @@ app.post('/profile/:coin', async (c) => {
   let creator: Hex;
   try {
     creator = await client.readContract({ abi: caissonLauncherAbi, address: d.launcher, functionName: 'creatorOf', args: [coin as Hex] });
+    // while a coin shares its tax with affiliates, that contract holds the role for the real creator
+    if (d.affiliate && creator.toLowerCase() === d.affiliate.toLowerCase()) {
+      creator = (await client.readContract({ abi: caissonAffiliateAbi, address: d.affiliate, functionName: 'offers', args: [coin as Hex] }))[0];
+    }
   } catch {
     return c.json({ error: 'could not read the coin creator, try again' }, 503);
   }

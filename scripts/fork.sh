@@ -30,6 +30,7 @@ case "${1:-}" in
     # The fork keeps chain id 196, so the deploy script applies its mainnet rules: owner and treasury must be given.
     CAISSON_OWNER=$OWNER CAISSON_TREASURY=$OWNER CAISSON_KEEPER=$KEEPER CAISSON_OUT=deployments/fork.json \
       forge script script/DeployCaisson.s.sol --rpc-url "$RPC" --broadcast --private-key "$ANVIL0" --slow
+    cd .. && npx tsx scripts/fork-affiliate.mts
     ;;
   seed)
     cd .. && npx tsx scripts/fork-seed.ts

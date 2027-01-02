@@ -252,7 +252,7 @@ export function Launch() {
                 </label>
               ))}
             </div>
-            <p className="a-hint">{t("Name, ticker and image are written on X Layer and can never change. Links and description can be updated later from Creators.")}</p>
+            <p className="a-hint">{t("Name, ticker and image are written on X Layer and can never change. Links and description can be updated later in Creator Center.")}</p>
           </fieldset>
 
           <fieldset className="a-fs" style={{ border: 0, margin: 0 }}>

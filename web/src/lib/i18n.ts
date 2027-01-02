@@ -91,7 +91,7 @@ export const EN = {
   "s7.terms": "Read the terms",
   "f.tag": "One-click coin launches on X Layer. Every trade pays the creator.",
   "f.product": "Product",
-  "f.hub": "Creator Hub",
+  "f.hub": "Creator Center",
   "f.built": "Built on X Layer",
   "tape.buy": "Buy",
   "tape.sell": "Sell",

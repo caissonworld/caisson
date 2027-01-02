@@ -6,6 +6,7 @@ screen. A user's transactions are always signed in the user's own wallet.
 - [Overview](#overview)
 - [Life of a launch](#life-of-a-launch)
 - [Life of a trade](#life-of-a-trade)
+- [Affiliates](#affiliates)
 - [Stock and meme pairs](#stock-and-meme-pairs)
 - [Buyback and burn](#buyback-and-burn)
 - [Tokens launched elsewhere](#tokens-launched-elsewhere)
@@ -27,6 +28,7 @@ flowchart TB
     hook[CaissonHook]
     pm[Uniswap v4 PoolManager]
     boost[CaissonBoost]
+    affiliate[CaissonAffiliate]
     others[Other Uniswap pools]
   end
   web -->|prepares a transaction| wallet
@@ -36,6 +38,8 @@ flowchart TB
   indexer -->|events| launcher
   indexer -->|events| hook
   indexer -->|events| boost
+  indexer -->|events| affiliate
+  affiliate -->|collects the creator's tax| hook
   server -->|reads| others
   launcher --> pm
   pm <--> hook
@@ -44,7 +48,7 @@ flowchart TB
 
 | Part | Can | Cannot |
 | --- | --- | --- |
-| Contracts | Launch coins, take and split the tax, sell Boost time | Withdraw liquidity, mint, change a launched coin's rules |
+| Contracts | Launch coins, take and split the tax, pay affiliates, sell Boost time | Withdraw liquidity, mint, change a launched coin's rules |
 | `indexer` | Read events and answer queries | Sign anything |
 | `server` | Store pictures and text, read any token, build calldata for the admin page | Sign anything |
 | `keeper` | Spend a coin's burn reserve on that same coin, then burn it | Move tax, holders' dividends or liquidity |
@@ -97,6 +101,29 @@ swaps if needed, and refuses it above 1% of the supply.
 
 Anyone can open another pool for the same coin, for example on Uniswap v2. The hook does not see those trades, so they
 are not taxed.
+
+## Affiliates
+
+[`CaissonAffiliate`](../contracts/src/CaissonAffiliate.sol) stands beside the launch contracts and changes nothing in them.
+It has no owner, no fee and no upgrade.
+
+**Opening.** Two transactions by the creator: `open(coin, share)` and then `setCreator` on the launcher, which hands the
+coin's creator role to this contract. While it holds the role it collects the creator's tax and keeps count of who owns
+which part. `close` pays the creator and gives the role back.
+
+**Trading.** The app sends a trade to `trade` when it can earn someone a share. The contract passes it on to Uniswap's
+Universal Router and compares the coin's creator tax before and after. The affiliate's part is a share of exactly that
+difference, so it can never be more than what the trade paid. The router pays the trader directly.
+
+**Who earns.** The first buy through a link ties a wallet to the affiliate for that coin, and a later link does not change
+it. A link of your own or of the coin's creator is ignored, and the trade goes on. The browser remembers a link for 30 days.
+
+Two limits to know:
+
+- Someone with two wallets can use one as the affiliate of the other. That gives back part of the creator's tax, at most the
+  share the creator chose.
+- The creator role must be handed over through `open`, as the app does. A role sent to the contract without it is not
+  recognised.
 
 ## Stock and meme pairs
 
@@ -162,9 +189,10 @@ Amounts are strings in the smallest unit of their token: 18 decimals for coins, 
 | `GET /coins/:address` | One coin with rules, price and totals |
 | `GET /coins/:address/trades`, `/candles`, `/holders` | Its history and holders |
 | `GET /trades` | Latest trades across all coins |
-| `GET /leaderboard` | Creators by tax earned and traders by volume, over 1 to 90 days |
+| `GET /leaderboard` | Creators by tax earned, traders by volume and affiliates by what they earned, over 1 to 90 days |
 | `GET /portfolio/:wallet` | Holdings and what can be claimed |
 | `GET /creator/:wallet` | Coins a wallet launched and what they earned |
+| `GET /affiliate/:wallet` | What a wallet earned with its links |
 | `GET /boosts` | Spotlight places and the queue |
 | `GET /terms` | Current launch terms, read from the launcher |
 | `GET /stats`, `/price/okb`, `/info` | Totals, the OKB price, status |

@@ -30,6 +30,9 @@ export type Deployment = {
   tokenDeployer: `0x${string}`;
   hook: `0x${string}`;
   boost: `0x${string}`;
+  /** CaissonAffiliate, deployed after the rest. Missing = the affiliate feature is off everywhere. */
+  affiliate?: `0x${string}`;
+  affiliateBlock?: number;
   owner: `0x${string}`;
   treasury: `0x${string}`;
   keeper: `0x${string}`;

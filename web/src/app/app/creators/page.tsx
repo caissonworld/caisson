@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Creators } from "@/components/app/pages/Account";
+import { CreatorCenter } from "@/components/app/pages/CreatorCenter";
 
-export const metadata: Metadata = { title: "Creator hub" };
+export const metadata: Metadata = { title: "Creator Center" };
 
 export default function Page() {
-  return <Creators />;
+  return <CreatorCenter />;
 }

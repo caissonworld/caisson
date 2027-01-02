@@ -1,73 +1,17 @@
 "use client";
-import Link from "next/link";
 import { useMemo, useState, type CSSProperties } from "react";
 import { useApi, useNow } from "@/lib/app/api";
 import { XL } from "@/lib/app/chain";
 import { amount as fmtAmount, bps, clock, compact, dateTime, quoteAmount, quoteDecimals, quoteSymbol, short, units, usd } from "@/lib/app/format";
 import { plural, useT } from "@/lib/app/i18n";
-import type { Boosts, Coin, Leaderboard as LB, Stats, Terms } from "@/lib/app/types";
+import type { Boosts, Coin, Stats, Terms } from "@/lib/app/types";
 import { Aura } from "../Aura";
 import { BoostBuy, planLabel } from "../Boost";
 import { coinHref } from "../coin";
 import { OfficialBadge } from "../Official";
 import { Ic } from "../icons";
 import { Spotlight } from "../Spotlight";
-import { Addr, Avatar, Btn, Copy, CountUp, Empty, Jazz, Progress, QuoteLogo, Select, Sk, Tabs } from "../ui";
-import { useWallet } from "../wallet";
-
-// ------------------------------------------------------------------ leaderboard
-
-export function Leaderboard() {
-  const t = useT();
-  const { address } = useWallet();
-  const [tab, setTab] = useState<"creators" | "traders">("creators");
-  const [days, setDays] = useState<"1" | "7" | "30">("7");
-  const { data } = useApi<LB>(`/leaderboard?days=${days}`, 30000);
-  const rows = (tab === "creators" ? data?.creators.map((c) => ({ address: c.address, value: c.earnedUsd, sub: plural(t, c.coins, "{n} coin", "{n} coins") })) : data?.traders.map((x) => ({ address: x.address, value: x.volumeUsd, sub: plural(t, x.trades, "{n} trade", "{n} trades") }))) ?? [];
-  const max = rows[0]?.value || 1;
-  return (
-    <div className="a-page">
-      <div className="a-pagehead">
-        <div>
-          <h1 className="a-h1">{t("Leaderboard")}</h1>
-          <p className="a-sub">{t("Who earned the most as a creator and who traded the most. Ranks only: no prizes are promised.")}</p>
-        </div>
-        <div className="a-row">
-          <Tabs value={tab} onChange={setTab} label={t("Board")} items={[{ value: "creators", label: t("Creators") }, { value: "traders", label: t("Traders") }]} />
-          <Select value={days} onChange={setDays} align="right" options={[{ value: "1", label: t("24 hours") }, { value: "7", label: t("7 days") }, { value: "30", label: t("30 days") }]} />
-        </div>
-      </div>
-      {!data ? <Sk h={420} r={20} /> : rows.length === 0 ? <Empty icon="trophy" title={t("Nobody on the board yet")} /> : (
-        <>
-          <div className="a-podium">
-            {rows.slice(0, 3).map((r, i) => (
-              <div key={r.address}>
-                <span className="a-row" style={{ justifyContent: "space-between" }}><span className="a-pill" data-tone={i === 0 ? "lime" : undefined}>#{i + 1}</span><Jazz address={r.address} size={28} /></span>
-                <b className="a-mono">{usd(r.value)}</b>
-                <span className="a-row" style={{ justifyContent: "space-between", fontSize: 13 }}><span className="a-mono">{short(r.address, 8, 6)}</span><span className="a-mute">{r.sub}</span></span>
-              </div>
-            ))}
-          </div>
-          <div className="a-tablewrap">
-            <table className="a-table" data-compact>
-              <thead><tr><th>{tab === "creators" ? t("Creator") : t("Trader")}</th><th style={{ width: "34%" }} /><th>{tab === "creators" ? t("Creator tax earned") : t("Volume")}</th><th>{tab === "creators" ? t("Coins") : t("Trades")}</th></tr></thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.address} style={address?.toLowerCase() === r.address.toLowerCase() ? { background: "#F5FBDD" } : undefined}>
-                    <td className="a-txt"><span className="a-row"><span className="a-rank">{i + 1}</span><Jazz address={r.address} size={18} /><Addr a={r.address} head={8} tail={6} />{address?.toLowerCase() === r.address.toLowerCase() ? <span className="a-pill" data-tone="lime">{t("You")}</span> : null}</span></td>
-                    <td><Progress value={r.value / max} /></td>
-                    <td>{usd(r.value)}</td>
-                    <td className="a-mute">{r.sub}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+import { Addr, Avatar, Btn, Copy, CountUp, Empty, QuoteLogo, Sk } from "../ui";
 
 // ------------------------------------------------------------------ boost
 
@@ -124,7 +68,7 @@ export function TermsPage() {
   const { data: stats } = useApi<Stats>("/stats", 30000);
   if (!data) return <div className="a-page"><Sk h={200} r={20} /><Sk h={320} r={20} /></div>;
   const share = data.platformShareBps / 100;
-  const contracts: [string, string][] = [[t("Launcher"), data.contracts.launcher], [t("Trade hook"), data.contracts.hook], [t("Boost"), data.contracts.boost], ["Uniswap v4 PoolManager", data.contracts.poolManager], ["Uniswap Universal Router", XL.universalRouter]];
+  const contracts: [string, string][] = [[t("Launcher"), data.contracts.launcher], [t("Trade hook"), data.contracts.hook], [t("Boost"), data.contracts.boost], ...(data.contracts.affiliate ? [[t("Affiliate"), data.contracts.affiliate] as [string, string]] : []), ["Uniswap v4 PoolManager", data.contracts.poolManager], ["Uniswap Universal Router", XL.universalRouter]];
   return (
     <div className="a-page">
       <div className="a-pagehead">
@@ -250,6 +194,7 @@ export function Analytics() {
   const tax = Math.max(s.taxUsd, 1e-9);
   const parts = [
     { k: "creator", label: t("Creators"), v: s.creatorEarnedUsd, color: "var(--a-ink)" },
+    ...(s.affiliateEarnedUsd > 0 ? [{ k: "affiliate", label: t("Affiliates"), v: s.affiliateEarnedUsd, color: "#F3B98F" }] : []),
     { k: "holders", label: t("Holders"), v: s.holdersEarnedUsd, color: "var(--a-lime)" },
     { k: "burn", label: t("Buyback and burn"), v: s.burnEarnedUsd, color: "var(--a-orange)" },
     { k: "platform", label: "CAISSON", v: s.platformEarnedUsd, color: "#B9ADA3" },

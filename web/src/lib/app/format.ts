@@ -21,6 +21,8 @@ const SUB = "₀₁₂₃₄₅₆₇₈₉";
 const sub = (n: number) => String(n).split("").map((d) => SUB[Number(d)]).join("");
 
 /** $1.23M, $45.2K, $812, $4.07, $0.42 */
+/** A dollar amount in everyday form: $0.90, $2.10; smaller ones keep their digits. */
+export const cents = (n: number) => (n >= 0.1 ? `$${n.toFixed(2)}` : usd(n, { compact: false }));
 export function usd(n: number | null | undefined, opts: { compact?: boolean } = {}): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "–";
   const a = Math.abs(n);

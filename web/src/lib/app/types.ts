@@ -12,6 +12,8 @@ export type Coin = {
   quoteSymbol: string; quoteName?: string; quoteKind?: "native" | "stable" | "stock" | "meme"; quoteDecimals?: number; quoteUsd?: number; spark: number[]; change24h: number; volume24h: string; trades24h: number; holders: number;
   mcap: string; mcapUsd: number; priceUsd: number; volumeUsd: number; volume24hUsd: number; creatorEarnedUsd: number;
   graduated: boolean; progress: number; boostedUntil: string | null;
+  /** Share of the creator's tax that goes to affiliates, in basis points. 0 = not shared. */
+  affiliateBps: number; affiliateEarned: string;
   // added by /api/x from the coin's metadata (and the creator's later profile edits on the coin page)
   image: string | null; description: string; category: string; links: Partial<Record<"website" | "x" | "telegram", string>>;
   profileEditedAt?: number | null;
@@ -35,7 +37,7 @@ export type CoinDetail = {
 
 export type Stats = {
   okbUsd: number; coins: number; dividendCoins: number; boostRevenue: string; boostRevenueUsd: number; trades: number; holderPositions: number;
-  volumeUsd: number; taxUsd: number; creatorEarnedUsd: number; holdersEarnedUsd: number; burnEarnedUsd: number; platformEarnedUsd: number;
+  volumeUsd: number; taxUsd: number; creatorEarnedUsd: number; affiliateEarnedUsd: number; holdersEarnedUsd: number; burnEarnedUsd: number; platformEarnedUsd: number;
   volume24hUsd: number; trades24h: number; series: { t: number; volumeUsd: number; launches: number }[];
   perQuote: { id: string; symbol?: string; kind?: "native" | "stable" | "stock" | "meme"; decimals?: number; usd?: number; coins: number; trades: number; volume: string; taxTotal: string; creatorEarned: string; holdersEarned: string; burnEarned: string; platformEarned: string }[];
 };
@@ -46,7 +48,7 @@ export type Terms = {
   quotes: { quote: Hex; symbol: string; name?: string; kind?: "native" | "stable" | "stock" | "meme"; decimals?: number; usd?: number; enabled: boolean | null; mcapLow: string | null; mcapHigh: string | null; firstBuyLow: string | null; firstBuyHigh: string | null }[];
   limits: { maxPlatformBps: number; increaseDelaySeconds: number; taxBps: number[]; snipeWindowSeconds: number; snipeMaxShare: number };
   history: { id: string; kind: "CHANGED" | "SCHEDULED" | "CANCELLED"; bps: number; effectiveAt: string | null; timestamp: string; txHash: Hex }[];
-  contracts: { launcher: Hex; hook: Hex; boost: Hex; poolManager: Hex };
+  contracts: { launcher: Hex; hook: Hex; boost: Hex; poolManager: Hex; affiliate: Hex | null };
 };
 
 export type Boosts = {
@@ -54,10 +56,17 @@ export type Boosts = {
   plans: { id: number; duration: number; price: string }[]; next: { slot: number; start: string } | null;
 };
 
+/** One wallet on a board. move = places won (+) or lost (-) since the period before, null = was not on it. */
+export type Standing = {
+  address: Hex; usd: number; trades: number; coins: number; move: number | null;
+  top: { coin: Hex; coinInfo: { address: Hex; name: string; symbol: string; image: string | null } }[];
+  /** Affiliates only: different traders who came through their links. */
+  traders?: number;
+};
 export type Leaderboard = {
   since: string;
-  traders: { address: Hex; volumeUsd: number; trades: number }[];
-  creators: { address: Hex; earnedUsd: number; coins: number }[];
+  creators: (Standing & { earnedUsd: number })[]; traders: (Standing & { volumeUsd: number })[]; affiliates: Standing[];
+  totals: Record<"creators" | "traders" | "affiliates", { people: number; usd: number; before: number }>;
 };
 
 export type Portfolio = {
@@ -66,10 +75,17 @@ export type Portfolio = {
   trades: Trade[];
   claims: Claim[];
 };
-export type Claim = { id: string; coin: Hex | null; quote: Hex; who: Hex; kind: "CREATOR" | "PLATFORM" | "DIVIDEND" | "BUYBACK"; amount: string; tokens: string | null; timestamp: string; txHash: Hex };
+export type Claim = { id: string; coin: Hex | null; quote: Hex; who: Hex; kind: "CREATOR" | "AFFILIATE" | "PLATFORM" | "DIVIDEND" | "BUYBACK"; amount: string; tokens: string | null; timestamp: string; txHash: Hex };
 export type CreatorView = {
   okbUsd: number; earnedUsd: number; unclaimedUsd: number;
   coins: (Coin & { unclaimed: string | null; unclaimedUsd: number | null })[];
+  claims: Claim[];
+};
+
+export type AffiliateView = {
+  okbUsd: number; earnedUsd: number; unclaimedUsd: number; traders: number;
+  rows: { coin: Coin; earned: string; earnedUsd: number; unclaimed: string | null; unclaimedUsd: number | null; trades: number; traders: number }[];
+  trades: { id: string; coin: Hex; affiliate: Hex; trader: Hex; isBuy: boolean; amount: string; timestamp: string; txHash: Hex }[];
   claims: Claim[];
 };
 
